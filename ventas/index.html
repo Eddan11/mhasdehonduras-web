@@ -236,7 +236,7 @@ a.btn{color:inherit}
 .bub.in{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
 .bub.out{align-self:flex-end;background:var(--ok-bg)}
 .bub.eq{align-self:flex-end;background:var(--warn-bg)}
-.tfoot td{border-top:2px solid var(--line);background:var(--chip);padding-top:12px;padding-bottom:12px}
+.tfoot td,.tfoot th{border-top:2px solid var(--line);background:var(--chip);padding-top:12px;padding-bottom:12px}
 .cli-lista{max-height:280px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .cli-op{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 12px;cursor:pointer;min-height:48px}
 .cli-op:last-child{border-bottom:0}
@@ -306,11 +306,11 @@ import { infoProducto, nombreConTamano } from "./producto-info.js?v=2026-11-06f"
 import { unidadTexto,abreviarTexto,textoNormal,expandirTexto } from "./unidades-texto.js?v=2026-11-06f";
 import { crearAgenda, horaAgenda, coincidencias } from "./agenda-ui.js?v=2026-11-20h";
 import { organizarPizarra } from "./pizarra-plan.js?v=2026-11-20b";
-import { crearGastos } from "./gastos-ui.js?v=2026-11-28a";
-import { crearCierre } from "./cierre-ui.js?v=2026-11-28a";
+import { crearGastos } from "./gastos-ui.js?v=2026-11-28b";
+import { crearCierre } from "./cierre-ui.js?v=2026-11-28b";
 import { crearImagenesCatalogo,miniaturaProducto } from "./imagenes-ui.js?v=2026-11-06f";
 import { crearCatalogoWeb } from "./catalogo-web-ui.js?v=2026-11-06f";
-import { crearCompras } from "./compras-ui.js?v=2026-11-20g";
+import { crearCompras } from "./compras-ui.js?v=2026-11-28b";
 import { facturaConCopia } from "./factura-copia.js?v=2026-10-29e";
 import { crearGuia, FORMATOS_GUIA } from "./guia-envio.js?v=2026-11-06f";
 import { crearCompartirCliente } from "./compartir-cliente.js?v=2026-10-27i";
@@ -356,6 +356,12 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const empresa = s => esc(String(s ?? "").toLocaleUpperCase("es-HN"));
 const L = n => "L. " + (Number(n) || 0).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const sumarImportes = (filas, valor) => filas.reduce((n,f) => n + Math.round((Number(valor(f)) || 0) * 100), 0) / 100;
+function cantidadesTotales(filas,cantidad,unidad){
+  const grupos=new Map();
+  filas.forEach(f=>{const v=cantidad(f);if(v==null||!Number.isFinite(Number(v)))return;const u=plu(2,unidad(f));grupos.set(u,(grupos.get(u)||0)+Number(v));});
+  return grupos.size? [...grupos].map(([u,n])=>(Math.round(n*1000)/1000).toLocaleString('en-US')+' '+esc(u)).join('<br>'):'—';
+}
 function ymd(d){ const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); }
 const today = () => ymd(new Date());
 const addDays = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.getDate() + Number(n || 0)); return ymd(d); };
@@ -841,14 +847,14 @@ function vCobros(){
   </div>
   ${cli.length ? `<div class="panel"><h2>Quién debe</h2><div class="scroll"><table><thead><tr><th>Cliente</th><th class="num">Facturas</th><th class="num">Saldo</th><th>Situación</th></tr></thead><tbody>
     ${cli.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${L(v.s)}</td><td>${v.max > 0 ? `<span class="badge b-bad">Vencido hace ${v.max} ${v.max === 1 ? "día" : "días"}</span>` : `<span class="badge b-warn">Por cobrar</span>`}</td></tr>`).join("")}
-  </tbody></table></div></div>` : ""}
+  </tbody><tfoot><tr class="tfoot"><th scope="row">Totales</th><td class="num">${pend.length}</td><td class="num"><b>${L(porCobrar)}</b></td><td></td></tr></tfoot></table></div></div>` : ""}
   <div class="panel"><h2>Ventas pendientes de cobro</h2><div class="scroll">
   ${pend.length ? `<table><thead><tr><th>Factura</th><th>Cliente</th><th>Fecha</th><th class="num">Saldo</th><th>Situación</th><th></th></tr></thead><tbody>
     ${pend.map(c => { const ep = estadoPago(c, true); return `<tr>
       <td>${esc(c.factura?.numero||(c.sinComprobante?"Sin comprobante":""))}<br><small class="muted">${esc(c.numero)}</small></td><td>${empresa(c.cliente && c.cliente.nombre)}</td>
       <td>${fdate(c.vence)}</td><td class="num">${L(saldo(c))}</td><td><span class="badge ${ep[1]}">${ep[0]}</span></td>
       <td><button class="btn sm" data-a="cobrar" data-v="${esc(c.id)}">Registrar pago</button></td></tr>`; }).join("")}
-  </tbody></table>` : `<p class="empty">No hay nada pendiente de cobro.</p>`}
+  </tbody><tfoot><tr class="tfoot"><th scope="row" colspan="3">Total por cobrar</th><td class="num"><b>${L(porCobrar)}</b></td><td colspan="2"></td></tr></tfoot></table>` : `<p class="empty">No hay nada pendiente de cobro.</p>`}
   </div></div>`;
 }
 
@@ -889,10 +895,10 @@ function vPagar(){
     : `<button class="btn pri" data-a="cxpForm">Agregar otra obligación</button>`}
   </div>
   <div class="panel"><h2>Pendientes</h2><div class="scroll">
-    ${pend.length ? `<table><thead><tr><th>Proveedor</th><th>Vence</th><th class="num">Monto</th><th class="num">Saldo</th><th>Situación</th></tr></thead><tbody>${pend.map(fila).join("")}</tbody></table>` : `<p class="empty">No debes nada a proveedores.</p>`}
+    ${pend.length ? `<table><thead><tr><th>Proveedor</th><th>Vence</th><th class="num">Monto</th><th class="num">Saldo</th><th>Situación</th></tr></thead><tbody>${pend.map(fila).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Totales</th><td class="num">${L(sumarImportes(pend,x=>x.monto))}</td><td class="num"><b>${L(total)}</b></td><td></td></tr></tfoot></table>` : `<p class="empty">No debes nada a proveedores.</p>`}
   </div></div>
   ${pag.length ? `<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Pagadas (${pag.length})</h2><button class="btn sm" data-a="verPagadas">${S.verPagadas ? "Ocultar" : "Ver"}</button></div>
-    ${S.verPagadas ? `<div class="scroll" style="margin-top:10px"><table><tbody>${pag.map(fila).join("")}</tbody></table></div>` : ""}</div>` : ""}`;
+    ${S.verPagadas ? `<div class="scroll" style="margin-top:10px"><table><tbody>${pag.map(fila).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Totales pagadas</th><td class="num">${L(sumarImportes(pag,x=>x.monto))}</td><td class="num">${L(sumarImportes(pag,saldo))}</td><td></td></tr></tfoot></table></div>` : ""}</div>` : ""}`;
 }
 
 /* ---------- vista: chats de WhatsApp ---------- */
@@ -1312,7 +1318,7 @@ function vClientes(){
       ${st.ultCot && (fil === "toca" || st.manual) ? `<div class="actions" style="margin-top:6px"><button class="btn sm" data-a="recompraFecha" data-v="${esc(c.id)}">Cambiar fecha</button>${st.manual?.omitido ? "" : `<button class="btn sm" data-a="recompraQuitar" data-v="${esc(c.id)}">Quitar recordatorio</button>`}</div>` : ""}</td>
       <td class="num">${st.pedidos}</td><td class="num">${st.saldo > 0.005 ? `<b>${L(st.saldo)}</b>` : "—"}</td>
       <td><small>${esc(nomUsuario(c.asignado) || st.creadoPor || "—")}</small>${S.admin && duplicadoDe(c) ? `<br><span class="badge b-bad">Posible duplicado</span>` : ""}</td></tr>`; }).join("")}
-  </tbody></table>` : `<p class="empty">${q ? "Ningún cliente coincide." : fil === "toca" ? "Ningún cliente tiene pedido pendiente en los próximos 7 días." : "Todavía no hay clientes."}</p>`}
+  </tbody><tfoot><tr class="tfoot"><th scope="row" colspan="4">Totales · ${list.length} clientes</th><td class="num">${list.reduce((n,x)=>n+x.st.pedidos,0)}</td><td class="num"><b>${L(sumarImportes(list,x=>x.st.saldo>0.005?x.st.saldo:0))}</b></td><td></td></tr></tfoot></table>` : `<p class="empty">${q ? "Ningún cliente coincide." : fil === "toca" ? "Ningún cliente tiene pedido pendiente en los próximos 7 días." : "Todavía no hay clientes."}</p>`}
   </div></div>`;
 }
 function mRecompraFecha(){
@@ -1466,7 +1472,7 @@ function vInventario(){
       <td data-label="Estado"><span class="badge ${d.estado[1]}">${d.estado[0]}</span></td>
       <td class="num" data-label="Vendido 30 d">${d.v30 ? cantTxt(d.p, d.v30) : '<span class="muted">0</span>'}</td><td class="num" data-label="Vendido 90 d">${d.v90 ? cantTxt(d.p, d.v90) : '<span class="muted">0</span>'}</td>
       <td class="num" data-label="Días de inventario">${d.dias == null ? '<span class="muted">—</span>' : d.dias + " d"}</td></tr>`).join("")}`).join("")}
-  </tbody></table>` : `<p class="empty">Ningún producto coincide.</p>`}
+  </tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Totales conocidos por unidad</th>${[d=>d.exist,d=>d.comp,d=>d.disp,d=>porRecibir(d.p.id)].map(valor=>`<td class="num">${cantidadesTotales(list,valor,d=>unidadDe(d.p))}</td>`).join('')}<td></td><td></td>${[d=>d.v30,d=>d.v90].map(valor=>`<td class="num">${cantidadesTotales(list,valor,d=>unidadDe(d.p))}</td>`).join('')}<td></td></tr></tfoot></table>` : `<p class="empty">Ningún producto coincide.</p>`}
   </div>
   <p class="note">Toca un producto para registrar entradas, conteos o ajustes y ver su historial. El reorden sugerido es lo que vendes en 10 días (7 de venta + 3 sobre costo), redondeado a presentaciones completas; lo puedes cambiar. Los productos inactivos no aparecen aquí.</p>`;
 }
@@ -1481,7 +1487,7 @@ function tablaMuestras(muestras, confirmar = false){
     ${muestras.map(m => `<tr>${confirmar ? `<td>${empresa(m.clienteNombre)}</td>` : ""}<td>${esc(m.productoNombre)}${m.nota ? `<br><small class="muted">${esc(m.nota)}</small>` : ""}</td>
     <td>${esc(m.muestraCantidad)} ${esc(m.unidad)}</td><td>${fdate(ymd(new Date(m.entrega?.ts || m.ts)))}</td>
     <td>${m.entrega ? '<span class="badge b-ok">Entregada</span>' : confirmar ? `<button class="btn sm" data-a="muestraEntregar" data-v="${esc(m.id)}" ${S.busy ? "disabled" : ""}>Confirmar entrega</button>` : '<span class="badge b-warn">Solicitada</span>'}</td></tr>`).join("")}
-    </tbody></table></div>` : `<p class="note">No hay muestras registradas.</p>`;
+    </tbody><tfoot><tr class="tfoot"><th scope="row" colspan="${confirmar?2:1}">Total en unidades base</th><td>${cantidadesTotales(muestras,m=>m.muestraUnidades,m=>unidadDe(S.prod.find(p=>p.id===m.prod)||{}))}</td><td colspan="2"></td></tr></tfoot></table></div>` : `<p class="note">No hay muestras registradas.</p>`;
 }
 function mMuestra(){
   const productos = S.prod.filter(p => p.activo !== false).sort((a, b) => codDe(a).localeCompare(codDe(b), "es", {numeric:true}));
@@ -1523,7 +1529,7 @@ function mInv(){
   </div>
   <p class="note">Sugerido: ${cantTxt(p, d.sug)} (vendes ${cantTxt(p, d.v90)} en 90 días).</p>
   <hr class="sep"><h2>Historial</h2>
-  ${hist.length ? `<div class="scroll"><table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Cantidad</th><th>Quién / nota</th></tr></thead><tbody>${hist.map(h => `<tr><td>${h.ts ? fdate(ymd(new Date(h.ts))) : "—"}</td><td>${esc(h.tipo)}</td><td class="num">${h.tipo === "Conteo" ? "= " : (h.cant > 0 ? "+" : "")}${(Number(h.cant) || 0).toLocaleString("en-US")}</td><td><small>${esc([h.quien, h.nota].filter(Boolean).join(" · "))}</small></td></tr>`).join("")}</tbody></table></div>` : `<p class="empty">Sin movimientos todavía. Empieza con un conteo físico.</p>`}`;
+  ${hist.length ? `<div class="scroll"><table><thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Cantidad</th><th>Quién / nota</th></tr></thead><tbody>${hist.map(h => `<tr><td>${h.ts ? fdate(ymd(new Date(h.ts))) : "—"}</td><td>${esc(h.tipo)}</td><td class="num">${h.tipo === "Conteo" ? "= " : (h.cant > 0 ? "+" : "")}${(Number(h.cant) || 0).toLocaleString("en-US")}</td><td><small>${esc([h.quien, h.nota].filter(Boolean).join(" · "))}</small></td></tr>`).join("")} </tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Neto de movimientos mostrados (sin conteos)</th><td class="num">${cantidadesTotales(hist.filter(h=>h.tipo!=='Conteo'),h=>h.cant,()=>unidadDe(p))}</td><td></td></tr></tfoot></table></div>` : `<p class="empty">Sin movimientos todavía. Empieza con un conteo físico.</p>`}`;
 }
 // Aviso al facturar si no hay existencia (no bloquea)
 function faltantes(c){
@@ -1577,7 +1583,7 @@ function mRep(){
   <div class="chips" role="group" aria-label="Personas">${P.map(x => `<button data-a="repToggle" data-v="${esc(x.uid)}" aria-pressed="${R.some(r => r.uid === x.uid)}" title="${esc(x.nombre)}">${esc(x.ini)}</button>`).join("")}</div>
   ${R.length ? `<div class="scroll"><table><thead><tr><th>Persona</th><th class="num">%</th><th class="num">Monto</th></tr></thead><tbody>
     ${R.map((r, n) => `<tr><td><b>${esc(r.ini)}</b> <small class="muted">${esc(r.nombre || "")}</small></td><td class="num"><input class="pin" style="max-width:90px" type="number" min="0" max="100" step="0.01" data-rep="${n}" value="${r.pct}"></td><td class="num" id="repm${n}">${L(r2(d.neta * (Number(r.pct) || 0) / 100))}</td></tr>`).join("")}
-  </tbody></table></div>
+  </tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Total repartido</th><td class="num" id="reptotal">${L(sumarImportes(R,r=>r2(d.neta*(Number(r.pct)||0)/100)))}</td></tr></tfoot></table></div>
   <p class="note" id="repsum" style="color:${Math.abs(suma - 100) > 0.05 ? "var(--bad)" : "var(--ok)"}">Suma: ${suma}%${Math.abs(suma - 100) > 0.05 ? " (debe ser 100%)" : ""}</p>
   <div class="actions"><button class="btn" data-a="repIgual">Partes iguales</button><button class="btn pri" data-a="repGuardar" ${S.busy ? "disabled" : ""}>Guardar reparto</button></div>` : `<p class="empty">Marca las iniciales de quienes participan en esta venta.</p>`}`;
 }
@@ -1688,7 +1694,7 @@ function drawModal(){
 function pagosHtml(x){
   const p = x.pagos || [];
   if (!p.length) return "";
-  return `<h2 style="margin-top:16px">Pagos</h2><div class="scroll"><table><tbody>${p.map(pg => `<tr><td>${fdate(pg.fecha)}</td><td>${esc(pg.metodo || "")}${pg.ref ? " · " + esc(pg.ref) : ""}</td><td class="num">${L(pg.monto)}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<h2 style="margin-top:16px">Pagos</h2><div class="scroll"><table><tbody>${p.map(pg => `<tr><td>${fdate(pg.fecha)}</td><td>${esc(pg.metodo || "")}${pg.ref ? " · " + esc(pg.ref) : ""}</td><td class="num">${L(pg.monto)}</td></tr>`).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Total pagado</th><td class="num"><b>${L(sumarImportes(p,pg=>pg.monto))}</b></td></tr></tfoot></table></div>`;
 }
 function pagoForm(x, act){
   return `<hr class="sep"><h2>${x.estado === "aprobada" && (x.anticipoContraEntrega || ["Contra entrega","50/50"].includes(x.formaPago)) ? "Registrar anticipo" : "Registrar pago"}</h2>${x.estado === "aprobada" && (x.anticipoContraEntrega || ["Contra entrega","50/50"].includes(x.formaPago)) ? `<p class="note">Registre únicamente el ingreso verificado. Se conservará al facturar y se descontará del saldo.</p>` : ""}
@@ -1824,10 +1830,10 @@ function mCot(){
   </dl>
   ${full ? `<div class="scroll"><table><thead><tr><th class="num">Cant.</th><th>Producto</th><th class="num">Precio unit.</th><th class="num">Descuento</th><th class="num">Importe</th></tr></thead><tbody>
     ${(c.items || []).map((i, n) => { const l = cc.lines[n]; return `<tr><td class="num">${qV(i)} <small class="muted">${esc(unidadLinea(i,qV(i)))}</small></td><td>${esc(abreviarTexto(i.nombre))}</td><td class="num">${LU(l.u * vuDe(i).f)}</td><td class="num">${l.desc ? L(l.desc) + ` <small class="muted">(${pctTxt(l.pct)})</small>` : "—"}</td><td class="num">${L(l.imp)}</td></tr>`; }).join("")}
-  </tbody></table></div>`
+  </tbody><tfoot><tr class="tfoot"><td class="num">${cantidadesTotales(c.items||[],qV,i=>unidadLinea(i,2))}</td><th scope="row">Totales</th><td></td><td class="num">${L(sumarImportes(cc.lines,l=>l.desc))}</td><td class="num"><b>${L(sumarImportes(cc.lines,l=>l.imp))}</b></td></tr></tfoot></table></div>`
   : `<div class="scroll"><table><thead><tr><th class="num">Cant.</th><th>Producto</th><th class="num">Precio unit.</th><th class="num">Total</th></tr></thead><tbody>
     ${(c.items || []).map((i, n) => { const l = cc.lines[n]; return `<tr><td class="num">${qV(i)} <small class="muted">${esc(unidadLinea(i,qV(i)))}</small></td><td>${esc(abreviarTexto(i.nombre))}</td><td class="num">${LU(l.un * vuDe(i).f)}</td><td class="num">${L(l.imp)}</td></tr>`; }).join("")}
-  </tbody></table></div>`}
+  </tbody><tfoot><tr class="tfoot"><td class="num">${cantidadesTotales(c.items||[],qV,i=>unidadLinea(i,2))}</td><th scope="row">Totales</th><td></td><td class="num"><b>${L(sumarImportes(cc.lines,l=>l.imp))}</b></td></tr></tfoot></table></div>`}
   <p class="note">${c.sinComprobante?"Importes comerciales finales. Registro sin comprobante.":"Precios sin ISV."}</p>
   <div class="totals">${totalsHtml(cc, !full)}${(["facturada","vendida"].includes(c.estado) || pagado(c)>0) ? `<div><span class="muted">Pagado</span><span>${L(pagado(c))}</span></div><div><b>Saldo</b><b>${L(saldo(c))}</b></div>` : ""}</div>
   ${c.notas ? `<p class="note">${esc(c.notas)}</p>` : ""}
@@ -2301,7 +2307,7 @@ function vFacturas(){
         <td class="num">${f.estado === "blanco" ? "" : L(f.total)}</td>
         <td><span class="badge ${ec}">${et}</span>${f.historica ? ` <span class="badge">Histórica</span>` : ""}${f.anulada ? `<br><small class="muted">${esc(f.anulada.motivo || "")}${f.anulada.porNombre ? " · " + esc(f.anulada.porNombre) : ""}</small>` : ""}</td>
         <td><div class="actions" style="margin:0">${f.historica ? "" : `<button class="btn sm" data-a="facPdf" data-v="${f.n}" ${S.busy ? "disabled" : ""}>${f.estado === "emitida" ? "Original y copia" : "PDF"}</button>`}${f.estado === "emitida" && !f.historica ? `<button class="btn sm" data-a="facPdfOriginal" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Descargar original</button>` : ""}${(f.estado === "emitida" && fact) || (f.estado === "blanco" && S.admin) ? `<button class="btn sm danger" data-a="facAnular" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Anular</button>` : ""}</div></td></tr>`; }).join("")}
-    </tbody></table>` : `<p class="empty">${all.length ? "No hay facturas con ese filtro." : "Todavía no hay talonario cargado."}</p>`}
+    </tbody><tfoot>${[['emitida','Total emitidas'],['anulada','Total anuladas']].filter(([estado])=>list.some(f=>f.estado===estado)).map(([estado,label])=>`<tr class="tfoot"><th scope="row" colspan="5">${label}</th><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>f.total))}</b></td><td colspan="2"></td></tr>`).join('')}</tfoot></table>` : `<p class="empty">${all.length ? "No hay facturas con ese filtro." : "Todavía no hay talonario cargado."}</p>`}
     </div>
     ${ult ? `<p class="note">Última emitida: ${esc(ult.numero)} · ${fdate(ult.fecha)} · ${empresa((ult.cliente && ult.cliente.nombre) || "")}${ult.porNombre ? " · " + esc(ult.porNombre) : ""}</p>` : ""}
   </div>
@@ -3951,6 +3957,7 @@ document.addEventListener("input", e => {
     const c = S.cot.find(x => x.id === S.m.id), d = c ? utilDe(c) : {neta: 0};
     R.forEach((x, n) => { const m = document.getElementById("repm" + n); if (m) m.textContent = L(r2(d.neta * (Number(x.pct) || 0) / 100)); });
     const s = r2(R.reduce((a, x) => a + (Number(x.pct) || 0), 0)), el = document.getElementById("repsum");
+    const totalReparto = $("#reptotal"); if(totalReparto)totalReparto.textContent=L(sumarImportes(R,x=>r2(d.neta*(Number(x.pct)||0)/100)));
     if (el) { el.textContent = "Suma: " + s + "%" + (Math.abs(s - 100) > 0.05 ? " (debe ser 100%)" : ""); el.style.color = Math.abs(s - 100) > 0.05 ? "var(--bad)" : "var(--ok)"; }
     return;
   }
@@ -3993,7 +4000,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-11-28a";
+const APP_VER = "2026-11-28b";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
