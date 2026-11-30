@@ -306,15 +306,16 @@ import { infoProducto, nombreConTamano } from "./producto-info.js?v=2026-11-06f"
 import { unidadTexto,abreviarTexto,textoNormal,expandirTexto } from "./unidades-texto.js?v=2026-11-06f";
 import { crearAgenda, horaAgenda, coincidencias } from "./agenda-ui.js?v=2026-11-20h";
 import { organizarPizarra } from "./pizarra-plan.js?v=2026-11-20b";
-import { crearGastos } from "./gastos-ui.js?v=2026-11-28d";
-import { crearCierre } from "./cierre-ui.js?v=2026-11-28d";
+import { crearGastos } from "./gastos-ui.js?v=2026-11-30b";
+import { crearCierre } from "./cierre-ui.js?v=2026-11-30b";
 import { crearImagenesCatalogo,miniaturaProducto } from "./imagenes-ui.js?v=2026-11-06f";
 import { crearCatalogoWeb } from "./catalogo-web-ui.js?v=2026-11-06f";
-import { crearCompras } from "./compras-ui.js?v=2026-11-28d";
+import { crearCompras } from "./compras-ui.js?v=2026-11-30b";
 import { facturaConCopia } from "./factura-copia.js?v=2026-10-29e";
 import { crearGuia, FORMATOS_GUIA } from "./guia-envio.js?v=2026-11-06f";
 import { crearCompartirCliente } from "./compartir-cliente.js?v=2026-10-27i";
-import { crearVentasDirectas, calcularDocumento, pdfInterno } from "./ventas-directas-ui.js?v=2026-11-06f";
+import { leerFirmaProforma, firmaProformaValida } from "./proforma-ui.js?v=2026-11-30b";
+import { crearVentasDirectas, calcularDocumento, pdfInterno } from "./ventas-directas-ui.js?v=2026-11-30b";
 import { crearPlantillasProspectos } from "./prospectos-plantillas.js?v=2026-10-28i";
 import { crearContactoProspecto } from "./prospectos-correo.js?v=2026-11-06g";
 import { crearProspectos } from "./prospectos-ui.js?v=2026-11-03d";
@@ -591,7 +592,7 @@ function vCotizar(){
   const sel = S.f.cli_sel || "";
   const nuevo = sel === "__nuevo";
   const cliSel = S.cli.find(c => c.id === sel);
-  const cc = calcularDocumento({items:S.cart,flete:S.f.flete,sinComprobante:S.f.sin_comprobante===true},calc);
+  const cc = calcularDocumento({items:S.cart,flete:S.f.flete,sinComprobante:S.f.sin_comprobante===true,tratamientoFiscal:S.f.cot_noisv===true?S.f.cot_fiscal||"exonerada":"gravada"},calc);
   const edPrecio = true; // precios variables: todos (vendedores incluidos) pueden cambiar el precio de cada línea
   const cats = [];
   S.prod.filter(p => p.activo !== false && (Number(p.precio)>0 || esEtiquetaPersonalizada(p))).forEach(p => { let g = cats.find(x => x.n === p.categoria); if (!g) cats.push(g = {n: p.categoria, ps: []}); g.ps.push(p); });
@@ -645,8 +646,11 @@ function vCotizar(){
       <select id="fpg" data-k="fpago" data-redraw="1">${formasPara(S.f.fpago).map(f => `<option value="${f}" ${(S.f.fpago || "Transferencia") === f ? "selected" : ""}>${f === "Crédito" ? f : formaTxt(f)}</option>`).join("")}</select></div>
     ${!S.editId ? `<div class="field"><label for="cot_canal">Canal de entrada</label><select id="cot_canal" data-k="cot_canal"><option value="" ${S.f.cot_canal === "" ? "selected" : ""}>Sin identificar</option>${Object.entries(CANALES_VENTA).map(([k,n])=>`<option value="${k}" ${(S.f.cot_canal ?? "whatsapp") === k ? "selected" : ""}>${n}</option>`).join("")}</select></div>` : ""}
     ${S.f.fpago === "Crédito" ? camposPlazo("cot_plazo", S.f.cot_fecha || today(), S.f.cot_plazo ?? PLAZO_CRED, puede("admin", "facturador")) : ""}
-    <label for="cot_factura" style="display:inline-flex;align-items:center;gap:6px;font-size:var(--ui-normal);font-weight:500;margin:6px 0"><input id="cot_factura" type="checkbox" data-k="cot_factura" data-redraw="1" style="width:16px;height:16px;min-height:16px;margin:0;flex:0 0 16px" ${S.f.sin_comprobante!==true?"checked":""}>Factura</label>
+    <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap"><label for="cot_factura" style="display:inline-flex;align-items:center;gap:6px;font-size:var(--ui-normal);font-weight:500;margin:6px 0"><input id="cot_factura" type="checkbox" data-k="cot_factura" data-redraw="1" style="width:16px;height:16px;min-height:16px;margin:0;flex:0 0 16px" ${S.f.sin_comprobante!==true?"checked":""}>Factura</label>
+    <label for="cot_noisv" style="display:inline-flex;align-items:center;gap:6px;font-size:var(--ui-normal);font-weight:500;margin:6px 0"><input id="cot_noisv" type="checkbox" data-k="cot_noisv" data-redraw="1" style="width:16px;height:16px;min-height:16px;margin:0;flex:0 0 16px" ${S.f.cot_noisv===true?'checked':''} ${S.f.sin_comprobante===true||!puede('admin','facturador')?'disabled':''}>Exenta / exonerada de ISV</label></div>
+    ${S.f.cot_noisv===true&&S.f.sin_comprobante!==true?`<div class="field" style="max-width:260px"><label for="cot_fiscal">Tratamiento fiscal</label><select id="cot_fiscal" data-k="cot_fiscal" data-redraw="1"><option value="exonerada" ${S.f.cot_fiscal!=='exenta'?'selected':''}>Exonerada</option><option value="exenta" ${S.f.cot_fiscal==='exenta'?'selected':''}>Exenta</option></select></div><details><summary>Datos fiscales (opcional)</summary><div class="row"><div class="field"><label for="cot_oce">Orden de compra exenta</label><input id="cot_oce" data-k="cot_oce" value="${fv('cot_oce')}" maxlength="100"></div><div class="field"><label for="cot_constancia">Constancia de registro de exonerado</label><input id="cot_constancia" data-k="cot_constancia" value="${fv('cot_constancia')}" maxlength="100"></div><div class="field"><label for="cot_sag">Registro SAG</label><input id="cot_sag" data-k="cot_sag" value="${fv('cot_sag')}" maxlength="100"></div></div></details>`:''}
     <div class="field"><label for="coc">Orden de compra del cliente (opcional)</label><input id="coc" data-k="cot_oc" value="${fv("cot_oc")}" placeholder="Número de O/C que dio el cliente" autocomplete="off"></div>
+    ${S.f.cot_noisv===true&&S.f.sin_comprobante!==true?`<details><summary>Datos de la PO y firma</summary><div class="row"><div class="field"><label for="cot_po_fecha">Fecha de la PO</label><input id="cot_po_fecha" data-k="cot_po_fecha" type="date" value="${fv('cot_po_fecha')}"></div><div class="field"><label for="cot_po_entrega">Fecha requerida</label><input id="cot_po_entrega" data-k="cot_po_entrega" type="date" value="${fv('cot_po_entrega')}"></div></div><div class="row"><div class="field"><label for="cot_po_ref">Requisición / referencia</label><input id="cot_po_ref" data-k="cot_po_ref" value="${fv('cot_po_ref')}" maxlength="150"></div><div class="field"><label for="cot_po_atencion">Atención</label><input id="cot_po_atencion" data-k="cot_po_atencion" value="${fv('cot_po_atencion')}" maxlength="150"></div></div><div class="field"><label for="cot_firma_file">Firma y sello (PNG transparente o JPG)</label><input id="cot_firma_file" type="file" accept="image/png,image/jpeg" ${S.busy||!puede('admin','facturador')?'disabled':''}></div>${firmaProformaValida(S.f.cot_firma)?'<div class="actions"><span>Firma cargada</span><button class="btn sm" type="button" data-a="proformaQuitarFirma">Quitar firma</button></div>':''}</details>`:''}
   </div>
   <div class="panel">
     <h2>Agregar producto</h2>
@@ -689,7 +693,7 @@ function vCotizar(){
       </div>
       <div class="irow">
         <div class="dsc"><label class="mini" for="d${n}">Rebajar del total L. (con ISV)</label><input id="d${n}" class="pin" type="number" min="0" step="0.01" inputmode="decimal" data-cd="${n}" value="${l.descIsv || ""}" placeholder="0.00"><span class="pct" id="pct${n}">${l.descX ? "Queda a " + LU(l.un) + " c/u" : ""}</span></div>
-        <div class="num"><label class="mini">Importe</label><b id="imp${n}">${L(l.imp)}</b><br><small class="muted" id="cisv${n}">${cc.sinComprobante?L(l.imp)+" a cobrar":L(l.conIsv)+" con ISV"}</small></div>
+        <div class="num"><label class="mini">Importe</label><b id="imp${n}">${L(l.imp)}</b><br><small class="muted" id="cisv${n}">${cc.sinComprobante?L(l.imp)+" a cobrar":cc.noIsv?L(l.imp)+" sin ISV":L(l.conIsv)+" con ISV"}</small></div>
       </div></div>`; }).join("") + `<p class="note">Precios sin ISV. Para cambiar el precio escriba el nuevo precio, el % rebajado de la lista o una cantidad a rebajar del total con ISV; las demás casillas y el importe se recalculan solos.</p>
     <div class="field" style="max-width:220px;margin:6px 0 4px"><label for="flete">Flete L. con ISV (opcional)</label><input id="flete" type="number" min="0" step="0.01" inputmode="decimal" data-k="flete" value="${fv("flete")}" placeholder="0.00"></div>
     <div class="totals" id="ctot">${totalsHtml(cc)}</div>`
@@ -751,14 +755,14 @@ function totalsHtml(cc, simple){
   if(cc.sinComprobante)return `<div><span>Productos</span><span>${L(cc.base)}</span></div>${cc.flete?`<div><span>Flete</span><span>${L(cc.flete)}</span></div>`:""}<div class="t"><span>Importe a cobrar</span><span>${L(cc.total)}</span></div><small class="muted">Registro sin comprobante. Tratamiento fiscal por revisar.</small>`;
   if (simple) return `<div><span class="muted">Subtotal</span><span>${L(cc.base)}</span></div>
     ${cc.flete ? `<div><span class="muted">Flete</span><span>${L(cc.flete)}</span></div>` : ""}
-    <div><span class="muted">ISV 15%</span><span>${L(cc.isv)}</span></div>
+    <div><span class="muted">${cc.noIsv?(cc.tratamientoFiscal==='exenta'?'ISV · exenta':'ISV · exonerada'):'ISV 15%'}</span><span>${L(cc.isv)}</span></div>
     <div class="t"><span>Total</span><span>${L(cc.total)}</span></div>`;
   return `<div><span class="muted">${cc.n} ${cc.n === 1 ? "producto" : "productos"} · ${cc.unidades} ${cc.unidades === 1 ? "unidad" : "unidades"}</span><span></span></div>
     <div><span class="muted">Subtotal</span><span>${L(cc.sub)}</span></div>
     ${cc.desc > 0 ? `<div><span class="muted">Descuento (${pctTxt(cc.sub ? Math.round(cc.desc / cc.sub * 1000) / 10 : 0)})</span><span>− ${L(cc.desc)}</span></div>
     <div><span class="muted">Subtotal con descuento</span><span>${L(cc.base)}</span></div>` : ""}
     ${cc.flete ? `<div><span class="muted">Flete</span><span>${L(cc.flete)}</span></div>` : ""}
-    <div><span class="muted">ISV 15%</span><span>${L(cc.isv)}</span></div>
+    <div><span class="muted">${cc.noIsv?(cc.tratamientoFiscal==='exenta'?'ISV · exenta':'ISV · exonerada'):'ISV 15%'}</span><span>${L(cc.isv)}</span></div>
     <div class="t"><span>Total</span><span>${L(cc.total)}</span></div>`;
 }
 
@@ -2059,7 +2063,7 @@ function datosFactura(c, cli, fecha, fp, plazo){
   const cred = dias ? {plazo: dias, tiempo: "DÍAS", fechaMax: fechaMaxCred(fecha, dias)} : {};
   const canalVenta = c.origenCaptado?.canal || c.canalVenta || (c.origen === "whatsapp" ? "whatsapp" : "");
   const fuenteVenta = c.origenCaptado?.fuente || "";
-  return Object.assign({...(canalVenta ? {canalVenta} : {}), ...(fuenteVenta ? {fuenteVenta} : {}), cliente: cli, fecha, formaPago: String(fp || "").toUpperCase(), lineas, sub, desc, gravado: r2(sub - desc), isv: cc.isv, total: cc.total, letras: totalLetras(cc.total)}, cred);
+  return Object.assign({...(canalVenta ? {canalVenta} : {}), ...(fuenteVenta ? {fuenteVenta} : {}), cliente: cli, fecha, formaPago: String(fp || "").toUpperCase(), lineas, sub, desc, gravado: cc.noIsv?0:r2(sub - desc), exento:cc.tratamientoFiscal==="exenta"?sub:0, exonerado:cc.tratamientoFiscal==="exonerada"?sub:0, tratamientoFiscal:cc.tratamientoFiscal||"gravada", datosFiscales:cc.noIsv?(c.datosFiscales||{}):null, isv: cc.isv, total: cc.total, letras: totalLetras(cc.total)}, cred);
 }
 function cargarPdfLib(){
   if (window.PDFLib) return Promise.resolve(window.PDFLib);
@@ -2130,6 +2134,7 @@ async function estamparFactura(PDFLib, bytes, f){
   const der = [f.ordenCompra ? ocCorto(f.ordenCompra) : "", f.cotNumero || ""].filter(Boolean).join("     ");
   if (der) { const txt = ajustar(der, font, SZ, 330); pg.drawText(txt, {x: 575 - font.widthOfTextAtSize(txt, SZ), y: H - 180, size: SZ, font, color: ink}); }
   // Columna de números a la derecha (Importe y Sub-Total…Total): todos terminan en el mismo punto, al centro del recuadro de valores (x 481–586)
+  if(f.datosFiscales){t(f.datosFiscales.ordenCompraExenta||"",30,224,{size:10,fit:195});t(f.datosFiscales.constanciaExonerado||"",240,224,{size:10,fit:225});t(f.datosFiscales.registroSag||"",475,224,{size:10,fit:100});}
   const R = 557;
   let y = 282;
   // Unidad (UND, CAJA, SERVICIO…) a la izquierda; la descripción empieza en una misma columna para todas las líneas, después de la unidad más ancha
@@ -2156,6 +2161,8 @@ async function estamparFactura(PDFLib, bytes, f){
   t(nF(f.sub), R, 586, {right: true});                         // Sub-Total
   if (f.desc) t(nF(f.desc), R, 598.3, {right: true});          // Descuento y Rebaja
   t(nF(f.gravado), R, 610.3, {right: true});                   // Importe Gravado
+  if(f.exento)t(nF(f.exento),R,622.1,{right:true});
+  if(f.exonerado)t(nF(f.exonerado),R,634.0,{right:true});
   t(nF(f.isv), R, 645.8, {right: true});                       // Impto. 15%
   t(nF(f.total), R, 669.9, {big: true, bold: true, right: true}); // TOTAL A PAGAR
   // Total en letras: hasta 2 renglones, más arriba, sin llegar al recuadro de Sub-Total (empieza en x≈418)
@@ -2342,7 +2349,7 @@ function waLink(c){
   const lines = [`*Cotización ${c.numero}* – ${emp().nombre}`, ""];
   const cc = calcCot(c);
   (c.items || []).forEach((i, n) => lines.push(`${qV(i)} ${unidadLinea(i,qV(i))} x ${abreviarTexto(i.nombre)} = ${L(cc.lines[n].imp)}`));
-  lines.push("", `Subtotal: ${L(cc.base)}`, ...(cc.flete ? [`Flete: ${L(cc.flete)}`] : []), ...(c.sinComprobante?["Registro comercial sin comprobante fiscal"]:[`ISV 15%: ${L(cc.isv)}`]), `*Total: ${L(cc.total)}*`);
+  lines.push("", `Subtotal: ${L(cc.base)}`, ...(cc.flete ? [`Flete: ${L(cc.flete)}`] : []), ...(c.sinComprobante?["Registro comercial sin comprobante fiscal"]:[`${cc.noIsv?(cc.tratamientoFiscal==='exenta'?'ISV · exenta':'ISV · exonerada'):'ISV 15%'}: ${L(cc.isv)}`]), `*Total: ${L(cc.total)}*`);
   lines.push(`Válida hasta ${fdate(addDays(c.fecha, c.validez || 15))}.`);
   let tel = String((c.cliente && c.cliente.tel) || "").replace(/\D/g, "");
   if (tel.length === 8) tel = "504" + tel;
@@ -2393,7 +2400,7 @@ function armarPdf(c, interno, escala = 1){
   y += 6;
   const half = IW / 2, rh = 6.2;
   dc(LINE); d.setLineWidth(0.2);
-  [["COTIZACIÓN #", c.numero], ["FECHA", fdate(c.fecha)]].forEach(([k, val]) => {
+  [[cc.noIsv?"PROFORMA #":"COTIZACIÓN #", c.numero], ["FECHA", fdate(c.fecha)]].forEach(([k, val]) => {
     fc(LAB); d.rect(M, y, half, rh, "FD"); fc(YEL); d.rect(M + half, y, half, rh, "FD");
     d.setFont("helvetica", "bold"); d.setFontSize(9.5); tc(GRAY); d.text(k, M + 1.5, y + 4.3);
     d.setFont("helvetica", "normal"); tc(INK); d.text(String(val), M + IW - 1.5, y + 4.3, {align: "right"}); y += rh;
@@ -2437,7 +2444,7 @@ function armarPdf(c, interno, escala = 1){
     }
     y += h;
   }
-  const tot = c.sinComprobante ? [] : [["Subtotal", L(hasD ? cc.sub : cc.base)]].concat(hasD ? [["Descuento", "- " + L(cc.desc)], ["Subtotal con descuento", L(cc.base)]] : []).concat(cc.flete ? [["Flete", L(cc.flete)]] : []).concat([["ISV (15%)", L(cc.isv)]]);
+  const tot = c.sinComprobante ? [] : [["Subtotal", L(hasD ? cc.sub : cc.base)]].concat(hasD ? [["Descuento", "- " + L(cc.desc)], ["Subtotal con descuento", L(cc.base)]] : []).concat(cc.flete ? [["Flete", L(cc.flete)]] : []).concat([[cc.noIsv?(cc.tratamientoFiscal==='exenta'?'ISV · exenta':'ISV · exonerada'):"ISV (15%)", L(cc.isv)]]);
 
   tot.forEach(([k, val]) => {
     dc(LINE); d.rect(M, y, IW - wT, 6); d.rect(M + IW - wT, y, wT, 6);
@@ -2453,6 +2460,8 @@ function armarPdf(c, interno, escala = 1){
   if (envio) items.push(["Envío:", envio]);
   if (ns.cond) items.push(["Forma de pago:", formaTxt(c.formaPago || "Efectivo", c.plazo)]);
   if (ns.validez) items.push(["Validez:", "Esta cotización es válida por " + (c.validez || e.validez) + " días a partir de la fecha."]);
+  if(cc.noIsv&&c.datosPO){if(c.datosPO.fecha)items.push(["Fecha de la PO:",fdate(c.datosPO.fecha)]);if(c.datosPO.fechaRequerida)items.push(["Fecha requerida:",fdate(c.datosPO.fechaRequerida)]);if(c.datosPO.referencia)items.push(["Referencia:",c.datosPO.referencia]);if(c.datosPO.atencion)items.push(["Atención:",c.datosPO.atencion]);}
+  if(cc.noIsv)items.push(["Documento:","Proforma para trámite de venta "+cc.tratamientoFiscal+". No sustituye la factura definitiva."]);
   if (clean(c.notas)) items.push(["Nota:", clean(c.notas)]);
   if (items.length) {
   d.setFontSize(8.5);
@@ -2471,6 +2480,7 @@ function armarPdf(c, interno, escala = 1){
   });
   y += nh + 16;
   } else y += 12;
+  if(cc.noIsv&&firmaProformaValida(c.firmaProforma)){const im=d.getImageProperties(c.firmaProforma),iw=Math.min(60,26*im.width/im.height),ih=iw*im.height/im.width;d.addImage(c.firmaProforma,"PNG",M,y,iw,ih);y+=ih+2;}
   dc(INK); d.line(M, y, M + 68, y); y += 5.5;
   d.setFont("helvetica", "bold"); d.setFontSize(10.5); tc(INK); d.text(v.nombre || "", M, y); y += 5.5;
   d.setFont("helvetica", "normal"); d.setFontSize(9.5); tc(GRAY);
@@ -2484,7 +2494,7 @@ function armarPdf(c, interno, escala = 1){
 // Guía de envío: el mismo diseño (90 x 60) en etiqueta térmica 90 x 60, etiqueta 4x6 o carta/A4 (se escala y se centra)
 const GUIA_FMT = FORMATOS_GUIA;
 function armarGuia(c,fmt){return crearGuia(c,fmt,{jsPDF:window.jspdf.jsPDF,logo:LOGO,qV,vuDe,telPedidos:emp().whatsapp});}
-function nombrePdf(c){ return "Cotizacion " + c.numero + " - " + String((c.cliente && c.cliente.nombre) || "").replace(/[\\/:*?"<>|]+/g, "").slice(0, 40) + ".pdf"; }
+function nombrePdf(c){ return (["exenta","exonerada"].includes(c.tratamientoFiscal)&&!c.sinComprobante?"Proforma ":"Cotizacion ") + c.numero + " - " + String((c.cliente && c.cliente.nombre) || "").replace(/[\\/:*?"<>|]+/g, "").slice(0, 40) + ".pdf"; }
 function descargarPdf(c){ if (!window.jspdf) return; armarPdf(c).save(nombrePdf(c)); }
 async function compartirPdf(c){
   if (!window.jspdf) return;
@@ -2666,6 +2676,7 @@ const A = {
   async share(){ const c = S.cot.find(x => x.id === S.m.id); if (c) { await compartirPdf(c); marcarEnviada(); } },
   rmp(v){ S.cart.splice(Number(v), 1); draw(); },
   vaciar(){ S.cart = []; draw(); },
+  proformaQuitarFirma(){delete S.f.cot_firma;draw();},
   async saveCot(v){
     if(S.cart.some(i=>i.generico&&!(Number.isFinite(Number(i.costoU))&&Number(i.costoU)>0)))return toast("Complete el precio de compra de cada producto genérico.");
     const conPdf = v !== "g";
@@ -2706,21 +2717,26 @@ const A = {
       const c0 = calc(S.cart); items.forEach((it, n) => it.desc = c0.lines[n].descX);
       const flete = Math.max(0, r2(Number(S.f.flete) || 0));
       const sinComprobante=S.f.sin_comprobante===true;
+      const tratamientoFiscal=!sinComprobante&&S.f.cot_noisv===true?(S.f.cot_fiscal==="exenta"?"exenta":"exonerada"):"gravada";
+      const datosFiscales=tratamientoFiscal==="gravada"?null:{ordenCompraExenta:clean(S.f.cot_oce),constanciaExonerado:clean(S.f.cot_constancia),registroSag:clean(S.f.cot_sag)};
       if(items.some(i=>i.generico&&!(Number.isFinite(i.costoU)&&i.costoU>0)))throw new Error("Complete el precio de compra de cada producto genérico.");
-      const total = calcularDocumento({items,flete,sinComprobante},calc).total;
+      const firmaProforma=tratamientoFiscal!=="gravada"&&firmaProformaValida(S.f.cot_firma)?S.f.cot_firma:null;
+      const datosPO=tratamientoFiscal!=="gravada"?{fecha:clean(S.f.cot_po_fecha),fechaRequerida:clean(S.f.cot_po_entrega),referencia:clean(S.f.cot_po_ref).slice(0,150),atencion:clean(S.f.cot_po_atencion).slice(0,150)}:null;
+      const total = calcularDocumento({items,flete,sinComprobante,tratamientoFiscal},calc).total;
       const e = emp();
       let numero, cot;
       if (S.editId) {
         const prev = S.cot.find(x => x.id === S.editId);
         if (!prev || prev.estado !== "cotizada") throw {code: "cerrada"};
         numero = prev.id;
-        const ch = {cliente, items, ...(plazo !== null ? {plazo} : {}), total, flete, sinComprobante, notas: clean(S.f.notas), notasSel: notasForm(), ordenCompra: clean(S.f.cot_oc), formaPago: S.f.fpago || "Efectivo", ...((S.f.fpago === "50/50") ? {anticipoContraEntrega:{estado:"calculado",importe:Math.round(Math.round(total*100)/2)/100,saldo:r2(total-Math.round(Math.round(total*100)/2)/100)}} : {anticipoContraEntrega:null}), fecha: (S.admin && S.f.cot_fecha) || prev.fecha || today(), actualizado: Date.now()};
+        const fiscalCambio=puede("admin","facturador")?{tratamientoFiscal,datosFiscales,firmaProforma,datosPO}:{};
+        const ch = {cliente, items, ...(plazo !== null ? {plazo} : {}), total, flete, sinComprobante, ...fiscalCambio, notas: clean(S.f.notas), notasSel: notasForm(), ordenCompra: clean(S.f.cot_oc), formaPago: S.f.fpago || "Efectivo", ...((S.f.fpago === "50/50") ? {anticipoContraEntrega:{estado:"calculado",importe:Math.round(Math.round(total*100)/2)/100,saldo:r2(total-Math.round(Math.round(total*100)/2)/100)}} : {anticipoContraEntrega:null}), fecha: (S.admin && S.f.cot_fecha) || prev.fecha || today(), actualizado: Date.now()};
         await updateDoc(doc(db, "cotizaciones", numero), ch);
         cot = Object.assign({}, prev, ch);
       } else {
         numero = await siguienteNumero(iniciales(V));
         const canal = S.f.cot_canal ?? "whatsapp";
-        cot = {numero, cliente, items, ...(CANALES_VENTA[canal] ? {canalVenta:canal} : {}), ...(plazo !== null ? {plazo} : {}), total, flete, sinComprobante, notas: clean(S.f.notas), notasSel: notasForm(), ordenCompra: clean(S.f.cot_oc), formaPago: S.f.fpago || "Efectivo", ...((S.f.fpago === "50/50") ? {anticipoContraEntrega:{estado:"calculado",importe:Math.round(Math.round(total*100)/2)/100,saldo:r2(total-Math.round(Math.round(total*100)/2)/100)}} : {anticipoContraEntrega:null}), estado: "cotizada",
+        cot = {numero, cliente, items, ...(CANALES_VENTA[canal] ? {canalVenta:canal} : {}), ...(plazo !== null ? {plazo} : {}), total, flete, sinComprobante, tratamientoFiscal, datosFiscales, firmaProforma, datosPO, notas: clean(S.f.notas), notasSel: notasForm(), ordenCompra: clean(S.f.cot_oc), formaPago: S.f.fpago || "Efectivo", ...((S.f.fpago === "50/50") ? {anticipoContraEntrega:{estado:"calculado",importe:Math.round(Math.round(total*100)/2)/100,saldo:r2(total-Math.round(Math.round(total*100)/2)/100)}} : {anticipoContraEntrega:null}), estado: "cotizada",
           vendedor: V.id, vendedorNombre: V.nombre || V.email,
           vendedorInfo: {nombre: V.nombre || V.email, cargo: V.cargo || "Ventas", tel: V.tel || e.whatsapp, correo: V.correo || V.email},
           fecha: (S.admin && S.f.cot_fecha) || today(), validez: Number(e.validez) || 15, creado: Date.now(), pagos: []};
@@ -2746,9 +2762,9 @@ const A = {
     const lista = S._listaCot || [];
     if (!lista.length) return toast("No hay cotizaciones en esta vista.");
     const rows = [["Número", "Fecha", "Estado", "Cliente", "Teléfono", "Vendedor", "Forma de pago", "Factura", "Código", "Producto", "Cantidad", "Precio unit. con ISV", "Precio unit. sin ISV", "Descuento con ISV", "Descuento %", "Total línea con ISV", "Total cotización", "Modalidad", "Importe comercial línea"]];
-    lista.forEach(c => { const cc = calc(c.items); (c.items || []).forEach((i, n) => { const l = cc.lines[n];
+    lista.forEach(c => { const cc = calcCot(c); (c.items || []).forEach((i, n) => { const l = cc.lines[n];
       rows.push([c.numero, fdate(c.fecha), (ESTADO[c.estado] || [c.estado])[0], c.cliente && c.cliente.nombre, c.cliente && c.cliente.tel, c.vendedorNombre || "", c.formaPago || "", c.factura ? c.factura.numero : "",
-        i.generico ? i.id : ((S.prod.find(p => p.id === i.id) || {}).codigo || i.id || ""), i.nombre, i.cant, c.sinComprobante?"":(Number(i.precio) || 0).toFixed(4), l.u.toFixed(4), c.sinComprobante?"":l.descIsv.toFixed(2), l.descX ? pctTxt(l.pct) : "", c.sinComprobante?"":l.conIsv.toFixed(2), (Number(c.total) || 0).toFixed(2),c.sinComprobante?"Sin comprobante · revisión fiscal pendiente":"Con facturación e ISV",c.sinComprobante?l.imp.toFixed(2):""]); }); });
+        i.generico ? i.id : ((S.prod.find(p => p.id === i.id) || {}).codigo || i.id || ""), i.nombre, i.cant, c.sinComprobante?"":(cc.noIsv?l.u:Number(i.precio)||0).toFixed(4), l.u.toFixed(4), c.sinComprobante?"":l.descIsv.toFixed(2), l.descX ? pctTxt(l.pct) : "", c.sinComprobante?"":l.conIsv.toFixed(2), (Number(c.total) || 0).toFixed(2),c.sinComprobante?"Sin comprobante · revisión fiscal pendiente":(cc.noIsv?"Con factura · "+cc.tratamientoFiscal:"Con facturación e ISV"),c.sinComprobante?l.imp.toFixed(2):""]); }); });
     const q = v => { v = v == null ? "" : String(v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], {type: "text/csv;charset=utf-8"}));
     a.download = "cotizaciones-mhas-" + today() + ".csv"; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -2971,14 +2987,14 @@ const A = {
       const ExcelJS = await cargarExcelJS();
       const wb = new ExcelJS.Workbook(); wb.creator = "MHAS Ventas";
       const ws = wb.addWorksheet("Facturas", {views: [{state: "frozen", ySplit: 1}]});
-      const cols = [["Factura", 22], ["Fecha", 12], ["Cliente", 38], ["RTN", 17], ["Cotización", 13], ["Vendedor", 20], ["Facturó", 20], ["Forma de pago", 15], ["Subtotal", 13], ["Descuento", 12], ["Gravado", 13], ["ISV 15%", 12], ["Total", 13], ["Estado", 11], ["Motivo anulación", 30], ["CAI", 40]];
+      const cols = [["Factura", 22], ["Fecha", 12], ["Cliente", 38], ["RTN", 17], ["Cotización", 13], ["Vendedor", 20], ["Facturó", 20], ["Forma de pago", 15], ["Subtotal", 13], ["Descuento", 12], ["Gravado", 13], ["ISV 15%", 12], ["Total", 13], ["Estado", 11], ["Motivo anulación", 30], ["CAI", 40], ["Exento", 13], ["Exonerado", 13], ["Tratamiento fiscal", 18]];
       ws.columns = cols.map(([h, w]) => ({header: h, width: w}));
       ws.getRow(1).font = {bold: true}; ws.getRow(1).fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FFE0A526"}};
       (S.facturas || []).filter(f => f.estado !== "blanco").sort((a, b) => String(a.fecha || "9999-12-31").localeCompare(String(b.fecha || "9999-12-31")) || a.n - b.n).forEach(f => {
         const an = f.estado === "anulada";
         const row = ws.addRow([f.numero, f.fecha ? fdate(f.fecha) : "", (f.cliente && f.cliente.nombre) || "", (f.cliente && f.cliente.rtn) || "", f.cotNumero || "", (() => { const c = f.cotId ? S.cot.find(x => x.id === f.cotId) : null, k = unif(f.vendedor || (c && c.vendedor) || f.por || ""), u = (S.usuarios || []).find(x => x.id === k); return (u && (u.nombre || u.email)) || f.vendedorNombre || (c && c.vendedorNombre) || ""; })(), f.porNombre || "", f.formaPago || "",
-          an ? 0 : f.sub || 0, an ? 0 : f.desc || 0, an ? 0 : f.gravado || 0, an ? 0 : f.isv || 0, an ? 0 : f.total || 0, (ESTADO_FAC[f.estado] || [f.estado])[0], (f.anulada && f.anulada.motivo) || "", f.cai || ""]);
-        [9, 10, 11, 12, 13].forEach(c => row.getCell(c).numFmt = '"L." #,##0.00');
+          an ? 0 : f.sub || 0, an ? 0 : f.desc || 0, an ? 0 : f.gravado || 0, an ? 0 : f.isv || 0, an ? 0 : f.total || 0, (ESTADO_FAC[f.estado] || [f.estado])[0], (f.anulada && f.anulada.motivo) || "", f.cai || "", an?0:f.exento||0, an?0:f.exonerado||0,f.tratamientoFiscal||"gravada"]);
+        [9, 10, 11, 12, 13, 17, 18].forEach(c => row.getCell(c).numFmt = '"L." #,##0.00');
         if (an) row.font = {color: {argb: "FFB42318"}};
       });
       ws.autoFilter = {from: {row: 1, column: 1}, to: {row: 1, column: cols.length}};
@@ -3097,7 +3113,7 @@ const A = {
   },
   nuevaBlanco(silencio){
     S.editId = null; S.cart = [];
-    ["cli_sel", "cli_nombre", "cli_contacto", "cli_cargo", "cli_ctc", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo", "cli_dir", "cli_rtn", "cli_tel", "cli_email", "fpago", "cot_plazo", "cot_canal", "notas", "nsel", "ctc_open", "cot_oc", "flete", "psel", "pcant", "pmodo", "punidades", "pvu", "cot_fecha", "sin_comprobante", "cot_factura", "gen_costo"].forEach(k => delete S.f[k]);
+    ["cli_sel", "cli_nombre", "cli_contacto", "cli_cargo", "cli_ctc", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo", "cli_dir", "cli_rtn", "cli_tel", "cli_email", "fpago", "cot_plazo", "cot_canal", "notas", "nsel", "ctc_open", "cot_oc", "flete", "psel", "pcant", "pmodo", "punidades", "pvu", "cot_fecha", "sin_comprobante", "cot_factura", "cot_noisv", "cot_fiscal", "cot_oce", "cot_constancia", "cot_sag", "cot_firma", "cot_po_fecha", "cot_po_entrega", "cot_po_ref", "cot_po_atencion", "gen_costo"].forEach(k => delete S.f[k]);
     if (silencio !== true) draw();
   },
   editar(){
@@ -3110,6 +3126,7 @@ const A = {
     }
     else Object.assign(S.f, {cli_sel: "__nuevo", cli_nombre: cl.nombre || "", cli_contacto: cl.contacto || "", cli_dir: cl.direccion || "", cli_rtn: cl.rtn || "", cli_tel: cl.tel || "", cli_email: cl.email || ""});
     S.f.sin_comprobante=c.sinComprobante===true;
+    S.f.cot_noisv=!c.sinComprobante&&["exenta","exonerada"].includes(c.tratamientoFiscal);S.f.cot_fiscal=c.tratamientoFiscal||"exonerada";S.f.cot_oce=c.datosFiscales?.ordenCompraExenta||"";S.f.cot_constancia=c.datosFiscales?.constanciaExonerado||"";S.f.cot_sag=c.datosFiscales?.registroSag||"";S.f.cot_firma=c.firmaProforma||null;S.f.cot_po_fecha=c.datosPO?.fecha||"";S.f.cot_po_entrega=c.datosPO?.fechaRequerida||"";S.f.cot_po_ref=c.datosPO?.referencia||"";S.f.cot_po_atencion=c.datosPO?.atencion||"";
     S.f.fpago = c.formaPago || "Efectivo"; S.f.cot_plazo = c.plazo ?? PLAZO_CRED; S.f.notas = c.notas || ""; S.f.cot_oc = c.ordenCompra || ""; if (c.notasSel) S.f.nsel = Object.assign({}, c.notasSel); S.f.flete = Number(c.flete) ? String(c.flete) : ""; S.f.cot_fecha = c.fecha || today();
     S.cart = (c.items || []).map(i => Object.assign({id: i.id, nombre: i.nombre, precio: Number(i.precio) || 0, unidad: i.unidad || "", cant: i.cant, desc: Number(i.desc) || 0, generico: !!i.generico}, i.costoU!=null?{costoU:Number(i.costoU)}:{}, i.vu ? {vu: i.vu} : {}));
     S.editId = c.id; S.m = null; S.tab = "cotizar"; draw(); window.scrollTo(0, 0);
@@ -3870,11 +3887,11 @@ function listaDe(i){ if (!i || i.generico) return 0; const p = S.prod.find(x => 
 // % rebajado respecto a la lista: positivo = más barato que la lista, negativo = más caro
 function pctLista(i, l){ const li = listaDe(i) / 1.15; return li > 0 ? Math.round((1 - l.un / li) * 1000) / 10 : null; }
 function refrescarCarrito(){
-  const cc = calcularDocumento({items:S.cart,flete:S.f.flete,sinComprobante:S.f.sin_comprobante===true},calc);
+  const cc = calcularDocumento({items:S.cart,flete:S.f.flete,sinComprobante:S.f.sin_comprobante===true,tratamientoFiscal:S.f.cot_noisv===true?S.f.cot_fiscal||"exonerada":"gravada"},calc);
   cc.lines.forEach((l, n) => {
     const a = document.getElementById("imp" + n); if (a) a.textContent = L(l.imp);
     const p = document.getElementById("pct" + n); if (p) p.textContent = l.descX ? "Queda a " + LU(l.un) + " c/u" : "";
-    const ci = document.getElementById("cisv" + n); if (ci) ci.textContent = cc.sinComprobante?L(l.imp)+" a cobrar":L(l.conIsv)+" con ISV";
+    const ci = document.getElementById("cisv" + n); if (ci) ci.textContent = cc.sinComprobante?L(l.imp)+" a cobrar":cc.noIsv?L(l.imp)+" sin ISV":L(l.conIsv)+" con ISV";
     const i = S.cart[n], act = document.activeElement;
     const pr = document.querySelector(`[data-cpr="${n}"]`); if (pr && pr !== act && i) pr.value = Math.round(l.u * vuDe(i).f * 100) / 100;
     const pc = document.querySelector(`[data-cpct="${n}"]`); if (pc && pc !== act && i) { const v = pctLista(i, l); pc.value = v == null ? "" : v; }
@@ -3911,7 +3928,7 @@ Object.assign(A, gastosUI.acciones);
 const cierreUI = crearCierre({S,esc,L,fdate,today,draw,toast,fallo,unif,personas,duenoDe,repTxt,call:d=>fnGastos(d)});
 Object.assign(A,cierreUI.acciones);
 document.addEventListener("change",e=>{if(["cr_id","cr_hasta"].includes(e.target.dataset.k)){S.f[e.target.dataset.k]=e.target.value;cierreUI.cambio();}});
-document.addEventListener("change", e => { if (["gg_mes", "gg_periodo"].includes(e.target.dataset.k)) { S.f[e.target.dataset.k] = e.target.value; gastosUI.cambioPeriodo(); } });
+document.addEventListener("change", async e => { if (["gg_mes", "gg_periodo"].includes(e.target.dataset.k)) { S.f[e.target.dataset.k] = e.target.value; gastosUI.cambioPeriodo(); } });
 crearImagenesCatalogo({S,draw,toast,call:d=>fnSubirImagen(d)});
 const catalogoWebUI=crearCatalogoWeb({S,esc,L,miniatura: p=>miniaturaProducto(p,esc),draw,toast,fallo,
  cargar:async()=>{const d=await getDoc(doc(db,"config","catalogo_web"));return d.exists()?d.data():{familias:[],revision:0};},
@@ -3924,9 +3941,9 @@ const agendaUI=crearAgenda({S,PZ,esc,fdate,today,draw,toast,call:d=>fnAsistente(
 Object.assign(A,agendaUI.acciones);
 const prospectosUI = crearProspectos({S,esc,empresa,draw,toast,fallo,crearContacto:ctx=>crearContactoProspecto({...ctx,guardarCorreo:d=>fnCorreoProspecto(d)}),crearPlantillas:ctx=>crearPlantillasProspectos({...ctx,cargar:async()=>{if(!S.admin)throw Error("Solo administración.");const s=await getDoc(doc(db,"config","prospectos_mensajes"));return s.exists()?s.data():{revision:0};},guardar:async datos=>{if(!S.admin)throw Error("Solo administración.");if(!datos.asunto||datos.asunto.length>200||!datos.correo||datos.correo.length>5000||!datos.whatsapp||datos.whatsapp.length>5000)throw Error("Revise el asunto y los mensajes.");return runTransaction(db,async tx=>{const r=doc(db,"config","prospectos_mensajes"),s=await tx.get(r),revision=s.exists()?Number(s.data().revision)||0:0;if(revision!==Number(datos.revision))throw Error("Los mensajes cambiaron en otra ventana. Pulse Volver a cargar antes de guardar.");const nuevo={asunto:datos.asunto,correo:datos.correo,whatsapp:datos.whatsapp,revision:revision+1,actualizado:Date.now(),por:S.me.uid};tx.set(r,nuevo);return nuevo;});}}),call: d => fnProspectos(d)});
 Object.assign(A, prospectosUI.acciones);
-document.addEventListener("change", e => { if (e.target.dataset.ppestado) prospectosUI.acciones.ppEstado(e.target.dataset.ppestado, e.target.value); });
-document.addEventListener("change", e => {const k=e.target.dataset.k;if(k==="cp_prod"||k==="cp_modo"){S.f[k]=e.target.value;comprasUI.acciones[k==="cp_prod"?"cpCambioProducto":"cpCambioUnidad"]();}});
-document.addEventListener("change", e => { if (["cp_cargos", "cp_abono"].includes(e.target.dataset.k)) { S.f[e.target.dataset.k] = e.target.value; draw(); } });
+document.addEventListener("change", async e => { if (e.target.dataset.ppestado) prospectosUI.acciones.ppEstado(e.target.dataset.ppestado, e.target.value); });
+document.addEventListener("change", async e => {const k=e.target.dataset.k;if(k==="cp_prod"||k==="cp_modo"){S.f[k]=e.target.value;comprasUI.acciones[k==="cp_prod"?"cpCambioProducto":"cpCambioUnidad"]();}});
+document.addEventListener("change", async e => { if (["cp_cargos", "cp_abono"].includes(e.target.dataset.k)) { S.f[e.target.dataset.k] = e.target.value; draw(); } });
 
 /* ---------- eventos ---------- */
 document.addEventListener("click", e => {
@@ -3976,13 +3993,14 @@ document.addEventListener("input", e => {
     if (k === "cli_q") { const el = $("#cli_list"); if (el) el.innerHTML = cliListHtml(); }
   }
 });
-document.addEventListener("change", e => {
+document.addEventListener("change", async e => {
   const t = e.target;
+  if(t.id==="cot_firma_file"){const file=t.files?.[0];if(!file)return;if(!puede("admin","facturador"))return toast("Solo administración o facturación puede cargar la firma.");S.busy=true;draw();try{S.f.cot_firma=await leerFirmaProforma(file);toast("Firma lista para guardar con la proforma.");}catch(err){toast(err.message||"No se pudo cargar la firma.");}finally{S.busy=false;draw();}return;}
   if (t.id === "tal_file") { S.talFile = (t.files && t.files[0]) || null; draw(); return; }
   if (t.id === "cli_q") { S.f.cli_q = t.value; cliResolver(); return; }
   if (t.dataset.k) S.f[t.dataset.k] = t.type === "checkbox" ? t.checked : t.value;
   if (t.dataset.k === "psel") ["pmodo", "pvu", "punidades"].forEach(k => delete S.f[k]);
-  if(t.dataset.k==="cot_factura")S.f.sin_comprobante=!t.checked;
+  if(t.dataset.k==="cot_factura"){S.f.sin_comprobante=!t.checked;if(!t.checked)S.f.cot_noisv=false;}
   if (t.dataset.k === "pz_tipo") { S.f.pz_tipoManual = true; const f = $("#pz_fecha"); if (f && !S.f.pz_fecha) f.value = t.value === "entregas" ? proxRuta() : today(); }
   if (t.dataset.k === "tz_tipo" && t.value === "entregas" && !S.f.tz_fecha) { const f = $("#tz_fecha"); if (f) { f.value = proxRuta(); S.f.tz_fecha = f.value; } }
   if (t.dataset.cq != null || t.dataset.cd != null || t.dataset.cpr != null || t.dataset.cpct != null) {
@@ -4000,7 +4018,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-11-28d";
+const APP_VER = "2026-11-30b";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;

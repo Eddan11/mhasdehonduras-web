@@ -1,6 +1,11 @@
 import { unidadTexto,abreviarTexto } from "./unidades-texto.js?v=2026-11-05g";
 // Registro comercial separado; no sustituye un comprobante fiscal ni declara exenciones.
-export function calcularDocumento(c,calc){const x=calc(c.items,c.flete);return c.sinComprobante?{...x,sinComprobante:true,isv:null,total:Math.round((x.base+x.flete)*100)/100}:x;}
+export function calcularDocumento(c,calc){
+ const x=calc(c.items,c.flete),r=n=>Math.round(n*100)/100;
+ if(c.sinComprobante)return {...x,sinComprobante:true,isv:null,total:r(x.base+x.flete)};
+ if(!['exenta','exonerada'].includes(c.tratamientoFiscal))return x;
+ return {...x,noIsv:true,tratamientoFiscal:c.tratamientoFiscal,lines:x.lines.map(l=>({...l,conIsv:l.imp})),isv:0,total:r(x.base+x.flete)};
+}
 export function pdfInterno(c,jsPDF,calc){
  const d=new jsPDF(),L=n=>'L '+Number(n||0).toFixed(2),x=calcularDocumento(c,calc);let y=20;
  const texto=(s,size=10)=>{d.setFontSize(size);const lines=d.splitTextToSize(String(s),175);if(y+lines.length*5>275){d.addPage();y=20;}d.text(lines,18,y);y+=lines.length*5+3;};
