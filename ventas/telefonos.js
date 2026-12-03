@@ -7,3 +7,15 @@ export function telefonoHonduras(valor){
  if(local)return '+504 '+local.slice(0,4)+'-'+local.slice(4);
  return s;
 }
+
+// Copia de presentación: conserva IDs, importes y referencias originales.
+export function telefonosFicha(ficha){
+ if(!ficha||typeof ficha!=='object')return ficha;
+ const r={...ficha};
+ for(const k of ['tel','telefono','phone','pbx'])if(typeof r[k]==='string')r[k]=telefonoHonduras(r[k]);
+ if(typeof r.whatsapp==='string')r.whatsapp=telefonoHonduras(r.whatsapp);
+ else if(r.whatsapp&&typeof r.whatsapp.valor==='string')r.whatsapp={...r.whatsapp,valor:telefonoHonduras(r.whatsapp.valor)};
+ for(const k of ['cliente','vendedorInfo','proveedor','emp'])if(r[k]&&typeof r[k]==='object')r[k]=telefonosFicha(r[k]);
+ if(Array.isArray(r.contactos))r.contactos=r.contactos.map(telefonosFicha);
+ return r;
+}

@@ -1,5 +1,6 @@
 // Solo administración. Los datos se consultan mediante una función autenticada;
 // no se descarga la colección desde el navegador ni se contacta a empresas.
+import {telefonoHonduras,telefonosFicha} from './telefonos.js?v=2026-12-02f';
 export function crearProspectos({S,esc,empresa=v=>esc(String(v??"").toLocaleUpperCase("es-HN")),draw,toast,fallo,call,crearPlantillas=()=>({vista:()=>'',acciones:{},iniciar(){},mensajes:()=>undefined,reiniciar(){}}),crearContacto=()=>({vista:()=>'',acciones:{},reiniciar(){}})}){
  const M={lista:[],cargada:false,cargando:false,buscando:false,error:'',resumen:'',detalle:'',peticion:0,guardando:false};
  const estados={nuevo:'Nuevo',contactado:'Contactado',interesado:'Interesado',cliente:'Cliente',descartado:'Descartado',no_contactar:'No contactar'};
@@ -13,13 +14,13 @@ export function crearProspectos({S,esc,empresa=v=>esc(String(v??"").toLocaleUppe
    if(/compra|abastecimiento|adquisicion|procurement|purchasing/.test(area)||/^(compras?|abastecimiento|adquisiciones|procurement|purchasing)([._-]|$)/.test(buzon))return 'Compras';
    if(/administracion|operacion|gerencia/.test(area))return 'Administración / operaciones';
    return 'Área por confirmar';};
- const entradaContacto=(c,i,k,n,t='text')=>`<div class="field"><label for="ppc_${i}_${k}">${n}</label><input id="ppc_${i}_${k}" data-ppcontacto="${i}" data-ppcampo="${k}" type="${t}" value="${esc(c[k]||'')}"></div>`;
+ const entradaContacto=(c,i,k,n,t='text')=>`<div class="field"><label for="ppc_${i}_${k}">${n}</label><input id="ppc_${i}_${k}" data-ppcontacto="${i}" data-ppcampo="${k}" type="${t}" value="${esc(k==='tel'?telefonoHonduras(c[k]):c[k]||'')}"></div>`;
  if(typeof document!=='undefined')document.addEventListener('input',e=>{const el=e.target;if(!S.admin||!el.hasAttribute?.('data-ppcontacto'))return;const i=Number(el.dataset.ppcontacto),k=el.dataset.ppcampo;if(S.prospectoContactos?.[i]&&['nombre','cargo','tel','correo','fuenteTelefono','fuenteCorreo'].includes(k))S.prospectoContactos[i][k]=el.value;});
  const plantillas=crearPlantillas({S,esc,draw,toast});
  const contactoPreparado=crearContacto({S,esc,draw,toast,call,contactos,lista:()=>M.lista,mensajes:plantillas.mensajes});
  function reiniciar(){plantillas.reiniciar();contactoPreparado.reiniciar();M.peticion++;Object.assign(M,{lista:[],cargada:false,cargando:false,buscando:false,error:'',resumen:'',detalle:'',guardando:false});S.prospectoForm=false;S.prospectoBuscando=false;S.prospectoContactos=[];S.prospectoEdit=null;}
  async function cargar(){if(!S.admin)return;const n=++M.peticion;M.cargando=true;M.error='';
-   try{const r=await call({accion:'listar'});if(n===M.peticion&&S.admin){const recibidos=(r.data??r).prospectos||[],porId=new Map(recibidos.map(p=>[p.id,p]));
+   try{const r=await call({accion:'listar'});if(n===M.peticion&&S.admin){const recibidos=((r.data??r).prospectos||[]).map(telefonosFicha),porId=new Map(recibidos.map(p=>[p.id,p]));
      // Una revisión no cambia la posición de las empresas ya visibles.
      M.lista=[...M.lista.filter(p=>porId.has(p.id)).map(p=>porId.get(p.id)),...recibidos.filter(p=>!M.lista.some(a=>a.id===p.id))];M.cargada=true;}}
    catch(e){if(n===M.peticion){M.error='No se pudo cargar Prospectos. Pulse Actualizar.';M.cargada=true;}throw e;}
@@ -40,7 +41,7 @@ export function crearProspectos({S,esc,empresa=v=>esc(String(v??"").toLocaleUppe
    plantillas.iniciar();
    if(!M.cargada&&!M.cargando)cargar().catch(()=>{});
    const q=String(S.f.pp_buscar||'').toLowerCase(),estado=S.f.pp_filtro||'todos';
-   const lista=M.lista.filter(p=>(estado==='todos'||p.estado===estado)&&(!q||[p.nombre,p.ciudad,p.rubro,...contactos(p).flatMap(c=>[c.nombre,c.cargo,c.correo,c.tel])].join(' ').toLowerCase().includes(q)));
+   const lista=M.lista.filter(p=>(estado==='todos'||p.estado===estado)&&(!q||[p.nombre,p.ciudad,p.rubro,...contactos(p).flatMap(c=>[c.nombre,c.cargo,c.correo,c.tel,String(c.tel||'').replace(/\D/g,'')])].join(' ').toLowerCase().includes(q)));
    const pendientes=M.lista.filter(p=>p.estado==='nuevo').length,contactables=M.lista.filter(p=>p.correo||p.whatsapp).length;
    return `<div class="prospectos-vista"><style>.prospectos-vista a{color:var(--accent);text-underline-offset:2px}.prospectos-vista .pp-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.prospectos-vista .pp-filtros input{flex:1 1 240px;width:auto}.prospectos-vista .pp-filtros select{flex:0 1 200px;width:auto}</style><h1>Prospectos</h1><p class="sub">Solo usted. Revise la web y registre usted el correo o WhatsApp correcto. No se envían mensajes automáticamente.</p>
    ${plantillas.vista()}
@@ -67,7 +68,7 @@ export function crearProspectos({S,esc,empresa=v=>esc(String(v??"").toLocaleUppe
      catch(e){if(n===M.peticion){M.error=String(e.message||'No se pudo completar la búsqueda. Actualice la lista e intente más tarde.');fallo(e,'buscar prospectos');}}
      finally{if(S.admin){M.buscando=false;S.prospectoBuscando=false;draw();}}
    },
-   async ppGuardar(){if(!S.admin||M.guardando)return;M.guardando=true;draw();try{const p=S.prospectoEdit;const r=await call({accion:'guardar',...(p?{id:p.id,revision:p.revision}:{}),prospecto:{nombre:S.f.pp_nombre,ciudad:S.f.pp_ciudad,rubro:S.f.pp_rubro,web:S.f.pp_web,linkedin:S.f.pp_linkedin,contactos:S.prospectoContactos,fuentes:[...(p?.fuentes||[]).map(f=>f.url),S.f.pp_fuente,S.f.pp_web,S.f.pp_linkedin,...(S.prospectoContactos||[]).flatMap(c=>[c.fuenteCorreo,c.fuenteTelefono])].filter(Boolean),interes:S.f.pp_interes,nota:S.f.pp_nota}});const x=r.data??r;if(x.repetidos||x.clientesExistentes){toast('La empresa ya está registrada como prospecto o cliente.');}else{S.prospectoForm=false;S.prospectoEdit=null;if(S.m?.type==='prospecto')S.m=null;toast('Prospecto guardado.');}await cargar();}catch(e){fallo(e,'guardar prospecto');}finally{M.guardando=false;draw();}},
+   async ppGuardar(){if(!S.admin||M.guardando)return;M.guardando=true;draw();try{const p=S.prospectoEdit;const r=await call({accion:'guardar',...(p?{id:p.id,revision:p.revision}:{}),prospecto:{nombre:S.f.pp_nombre,ciudad:S.f.pp_ciudad,rubro:S.f.pp_rubro,web:S.f.pp_web,linkedin:S.f.pp_linkedin,contactos:(S.prospectoContactos||[]).map(telefonosFicha),fuentes:[...(p?.fuentes||[]).map(f=>f.url),S.f.pp_fuente,S.f.pp_web,S.f.pp_linkedin,...(S.prospectoContactos||[]).flatMap(c=>[c.fuenteCorreo,c.fuenteTelefono])].filter(Boolean),interes:S.f.pp_interes,nota:S.f.pp_nota}});const x=r.data??r;if(x.repetidos||x.clientesExistentes){toast('La empresa ya está registrada como prospecto o cliente.');}else{S.prospectoForm=false;S.prospectoEdit=null;if(S.m?.type==='prospecto')S.m=null;toast('Prospecto guardado.');}await cargar();}catch(e){fallo(e,'guardar prospecto');}finally{M.guardando=false;draw();}},
    async ppPrioridad(id,prioridad){if(!S.admin||M.guardando||!['alta','media','baja'].includes(prioridad))return;const p=M.lista.find(x=>x.id===id);if(!p)return;M.guardando=true;draw();try{await call({accion:'prioridad',id,prioridad,revision:p.revision});await cargar();}catch(e){fallo(e,'guardar prioridad');await cargar().catch(()=>{});}finally{M.guardando=false;draw();}},
    async ppEstado(id,estado){if(!S.admin||M.guardando)return;if(estado==='cliente'){toast('La ficha se convierte en Cliente al emitir su factura.');draw();return;}const p=M.lista.find(x=>x.id===id);if(!p)return;M.guardando=true;draw();try{await call({accion:'estado',id,estado,revision:p.revision});await cargar();}catch(e){fallo(e,'actualizar prospecto');await cargar().catch(()=>{});}finally{M.guardando=false;draw();}}
  };
