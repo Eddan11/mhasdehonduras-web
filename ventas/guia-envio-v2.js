@@ -32,7 +32,7 @@ export function crearGuia(c,fmt,{jsPDF,logo,qV,vuDe,empresa={}}){
  ];
  let layout,scale=1;
  for(;scale>=.549;scale-=.05){
-  layout=rows.map(r=>{const size=Math.max(7,r.size*scale);d.setFont('helvetica',r.bold?'bold':'normal');d.setFontSize(size);const lines=d.splitTextToSize(String(r.s),W),lineH=size*.352778*1.15;return {...r,size,lines,lineH,height:lines.length*lineH+2};});
+  layout=rows.map(r=>{const size=Math.max(7,r.size*scale);d.setFont('helvetica',r.bold?'bold':'normal');d.setFontSize(size);const parrafos=String(r.s).split('\n').map(p=>d.splitTextToSize(p,W)),lines=parrafos.flat(),lineH=size*.352778*1.15;return {...r,size,lines,parrafos,lineH,height:lines.length*lineH+2};});
   if(layout.reduce((n,r)=>n+r.height,0)+13<=maxH)break;
  }
  if(scale<.549)throw new Error('La información no cabe legible en esta medida. Use una etiqueta más grande o reduzca el texto; no se recortó ningún dato.');
@@ -43,7 +43,13 @@ export function crearGuia(c,fmt,{jsPDF,logo,qV,vuDe,empresa={}}){
  for(const r of layout){
   if(r.rule)d.line(4,y-.7,pw-4,y-.7);
   d.setFont('helvetica',r.bold?'bold':'normal');d.setFontSize(r.size);
-  d.text(r.lines,4,y+r.lineH*.82,{lineHeightFactor:1.15});y+=r.height;
+  let n=0;
+  for(const parrafo of r.parrafos)for(let i=0;i<parrafo.length;i++,n++){
+   const linea=parrafo[i],justificar=i<parrafo.length-1&&linea.trim().split(/\s+/).length>1;
+   // La última línea de cada párrafo conserva espaciado natural; tampoco se estiran títulos ni teléfonos.
+   d.text(justificar?[linea,'']:linea,4,y+r.lineH*(n+.82),{align:justificar?'justify':'left',maxWidth:W,lineHeightFactor:1.15});
+  }
+  y+=r.height;
  }
  return d;
 }
