@@ -312,7 +312,7 @@ import { crearImagenesCatalogo,miniaturaProducto } from "./imagenes-ui.js?v=2026
 import { crearCatalogoWeb } from "./catalogo-web-ui.js?v=2026-11-06f";
 import { crearCompras } from "./compras-ui.js?v=2026-11-30b";
 import { facturaConCopia } from "./factura-copia.js?v=2026-10-29e";
-import { crearGuia, FORMATOS_GUIA } from "./guia-envio.js?v=2026-11-06f";
+import { crearGuiaUI } from "./guia-envio-ui.js?v=2026-12-02a";
 import { crearCompartirCliente } from "./compartir-cliente.js?v=2026-10-27i";
 import { leerFirmaProforma, firmaProformaValida } from "./proforma-ui.js?v=2026-11-30b";
 import { crearVentasDirectas, calcularDocumento, pdfInterno } from "./ventas-directas-ui.js?v=2026-11-30b";
@@ -1849,7 +1849,7 @@ function mCot(){
   </div><div class="cot-doc-fila" role="group" aria-label="Enviar">
     ${window.jspdf ? `<button class="btn" data-a="shGenerarCorreo">Correo</button><button class="btn" data-a="shGenerarMensaje">Mensaje</button><button class="btn" data-a="guia">Guía de envío</button>` : ""}
   </div>
-  ${S.f.guiaOpc && window.jspdf ? `<div class="chips" role="group" aria-label="Tamaño de la guía" style="margin-top:8px">${Object.entries(GUIA_FMT).map(([k, f]) => `<button data-a="guia" data-v="${k}">${f.n}</button>`).join("")}</div>` : ""}
+  ${window.jspdf ? guiaUI.html(c) : ""}
   ${abajo.length ? `<div class="actions">${abajo.join("")}</div>${opcHtml}` : ""}` : ""}`;
 }
 function mProd(){
@@ -2491,9 +2491,7 @@ function armarPdf(c, interno, escala = 1){
   marcaAgua(d);
   return d;
 }
-// Guía de envío: el mismo diseño (90 x 60) en etiqueta térmica 90 x 60, etiqueta 4x6 o carta/A4 (se escala y se centra)
-const GUIA_FMT = FORMATOS_GUIA;
-function armarGuia(c,fmt){return crearGuia(c,fmt,{jsPDF:window.jspdf.jsPDF,logo:LOGO,qV,vuDe,telPedidos:emp().whatsapp});}
+// La guía utiliza únicamente las pulgadas que escribe el usuario.
 function nombrePdf(c){ return (["exenta","exonerada"].includes(c.tratamientoFiscal)&&!c.sinComprobante?"Proforma ":"Cotizacion ") + c.numero + " - " + String((c.cliente && c.cliente.nombre) || "").replace(/[\\/:*?"<>|]+/g, "").slice(0, 40) + ".pdf"; }
 function descargarPdf(c){ if (!window.jspdf) return; armarPdf(c).save(nombrePdf(c)); }
 async function compartirPdf(c){
@@ -2671,7 +2669,8 @@ const A = {
   },
   qmas(v){ const i = S.cart[Number(v)]; if (i) i.cant += vuDe(i).f; draw(); },
   qmenos(v){ const i = S.cart[Number(v)]; if (i && i.cant > vuDe(i).f) i.cant -= vuDe(i).f; draw(); },
-  guia(v){ if (!v) { S.f.guiaOpc = !S.f.guiaOpc; draw(); return; } const c = S.cot.find(x => x.id === S.m.id); S.f.guiaOpc = false; draw(); if (c && window.jspdf) armarGuia(c, v).save("Guia " + c.numero + " - " + String((c.cliente && c.cliente.nombre) || "").replace(/[\\/:*?"<>|]+/g, "").slice(0, 40) + ".pdf"); },
+  guia(){ S.f.guiaOpc = !S.f.guiaOpc; draw(); },
+  async guiaGenerar(){ await guiaUI.generar(); },
   pdfInterno(){ const c = S.cot.find(x => x.id === S.m.id); if (c && window.jspdf) armarPdf(c, true).save("INTERNA " + nombrePdf(c)); },
   async share(){ const c = S.cot.find(x => x.id === S.m.id); if (c) { await compartirPdf(c); marcarEnviada(); } },
   rmp(v){ S.cart.splice(Number(v), 1); draw(); },
@@ -3962,6 +3961,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.classList && e.target.classList.contains("pc-in")) { e.preventDefault(); const ins = [...document.querySelectorAll(".pc-in")], i = ins.indexOf(e.target); if (ins[i + 1]) { ins[i + 1].focus(); ins[i + 1].select(); } }
   if (e.key === "Enter" && S.screen === "auth" && e.target.matches("#view input")) A.authGo();
 });
+const guiaUI=crearGuiaUI({S,esc,emp,qV,vuDe,logo:LOGO,draw,toast});
 document.addEventListener("input", e => {
   const t = e.target, k = t.dataset.k;
   if(t.dataset.ccosto!=null){const i=S.cart[Number(t.dataset.ccosto)],v=Number(t.value);if(i?.generico){if(t.value!==""&&Number.isFinite(v)&&v>0)i.costoU=v/vuDe(i).f;else delete i.costoU;}return;}
@@ -4018,7 +4018,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-11-30b";
+const APP_VER = "2026-12-02a";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
