@@ -1231,7 +1231,7 @@ function vAgente(){
       <div class="field"><label for="ag_max">Máx. respuestas por chat al día</label><input id="ag_max" type="number" min="1" data-k="ag_max" value="${esc(g("max", a.maxRespuestasDia || 40))}"></div>
     </div>
     <div class="field"><label for="ag_diasEq">Días que el chat queda contigo después de que escribes</label><input id="ag_diasEq" type="number" min="0" max="30" data-k="ag_diasEq" value="${esc(g("diasEq", a.diasEquipo ?? 3))}"></div>
-    <p class="note">Cuando escribes en un chat desde el celular, el agente no vuelve a responder ahí hasta que pasen estos días sin que escribas, o hasta que le des "Devolver al agente". Con 0 se usa solo la pausa en horas.</p>
+    <p class="note">${a.horarioAutomatico ? "Horario automático diario (Honduras): agente de 5 p. m. a 8 a. m. y de 12 a 1 p. m.; el resto lo atiende el equipo. Al iniciar cada turno, retoma las consultas nuevas aunque el equipo haya escrito antes. Se conservan las pausas manuales y las solicitudes de atención humana. Los seguimientos automáticos están detenidos." : "Cuando escribes en un chat desde el celular, el agente no vuelve a responder ahí hasta que pasen estos días sin que escribas, o hasta que le des Devolver al agente. Con 0 se usa solo la pausa en horas."}</p>
   </div>
   <div style="margin-top:14px;border-top:1px solid var(--line,#333);padding-top:10px">
     <h2>Modelo de inteligencia</h2>
@@ -3372,8 +3372,8 @@ const A = {
     catch (e) { fallo(e, "actualizar el seguimiento"); }
     finally { S.busy = false; draw(); }
   },
-  async chatPausar(){ await upd(doc(db, "conversaciones", S.m.id), {estado: "persona", pausadoHasta: Date.now() + 12 * 3600e3}, "El agente se pausa 12 horas en este chat"); },
-  async chatAgente(){ await upd(doc(db, "conversaciones", S.m.id), {estado: "agente", pausadoHasta: 0, devueltoEn: Date.now()}, "El agente vuelve a responder este chat"); },
+  async chatPausar(){ await upd(doc(db, "conversaciones", S.m.id), {estado: "persona", pausaManual: true, pausadoHasta: Date.now() + 12 * 3600e3}, "El agente se pausa 12 horas en este chat"); },
+  async chatAgente(){ await upd(doc(db, "conversaciones", S.m.id), {estado: "agente", pausaManual: false, pausadoHasta: 0, devueltoEn: Date.now()}, "El agente vuelve a responder este chat"); },
   agModo(v){ S.f.ag_modo = v; draw(); },
   agModelo(v){ S.f.ag_modelo = v; draw(); },
   verPass(){ const i = document.getElementById("ap"), b = document.getElementById("apver"); if (!i) return; const ver = i.type === "password"; i.type = ver ? "text" : "password"; b.innerHTML = ver ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.1 1.5M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.1-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>` : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`; b.setAttribute("aria-pressed", String(ver)); b.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña"); i.focus(); },
@@ -4030,7 +4030,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-02f";
+const APP_VER = "2026-12-02g";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
