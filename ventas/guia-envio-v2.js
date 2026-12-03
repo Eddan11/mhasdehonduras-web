@@ -1,4 +1,5 @@
 import { unidadTexto, abreviarTexto } from './unidades-texto.js?v=2026-11-05g';
+import {telefonoHonduras} from './telefonos.js?v=2026-12-02e';
 
 export function medidaGuia(formato){
  const medidas=[formato?.ancho,formato?.alto].map(x=>Number(String(x??'').replace(',','.'))*25.4);
@@ -20,19 +21,26 @@ export function validarGuia(g){
 }
 // Etiqueta de identificación MHAS: no emite ni sustituye la guía oficial del transportista.
 export function crearGuia(c,fmt,{jsPDF,logo,qV,vuDe,empresa={}}){
- const [pw,ph]=medidaGuia(fmt),g=datosGuia(c,{empresa,qV,vuDe});validarGuia(g);
+ const [pw,ph]=medidaGuia(fmt),g=datosGuia(c,{empresa,qV,vuDe});validarGuia(g);g.telefono=telefonoHonduras(g.telefono);g.vendedorTel=telefonoHonduras(g.vendedorTel);
  const d=new jsPDF({unit:'mm',format:[pw,ph],orientation:pw>ph?'landscape':'portrait'});
  const W=pw-8,maxH=ph-8;
  const rows=[
-  {s:'RECIBE: '+g.destinatario,size:12,bold:true},
+  {s:'RECIBE: '+g.destinatario,size:12,bold:true,single:true},
   {s:'TELÉFONO: '+g.telefono,size:10,bold:true},
   {s:'DIRECCIÓN: '+g.direccion,size:10,rule:true},
   {s:'PRODUCTO Y CANTIDAD:\n'+g.contenido,size:9,rule:true},
-  {s:'VENDEDOR: '+g.vendedor+'\nTELÉFONO: '+g.vendedorTel,size:9,bold:true,rule:true}
+  {s:'VENDEDOR: '+g.vendedor,size:9,bold:true,rule:true,single:true},
+  {s:'TELÉFONO: '+g.vendedorTel,size:9,bold:true}
  ];
  let layout,scale=1;
  for(;scale>=.549;scale-=.05){
-  layout=rows.map(r=>{const size=Math.max(7,r.size*scale);d.setFont('helvetica',r.bold?'bold':'normal');d.setFontSize(size);const parrafos=String(r.s).split('\n').map(p=>d.splitTextToSize(p,W)),lines=parrafos.flat(),lineH=size*.352778*1.15;return {...r,size,lines,parrafos,lineH,height:lines.length*lineH+2};});
+  layout=rows.map(r=>{
+   let size=Math.max(7,r.size*scale);d.setFont('helvetica',r.bold?'bold':'normal');d.setFontSize(size);
+   const texto=String(r.s).replace(r.single?/\s+/g:/$^/g,' ').trim();
+   if(r.single){size*=Math.min(1,(W-.3)/d.getTextWidth(texto));if(size<6)throw new Error('El nombre necesita una etiqueta más ancha para quedar en un solo renglón legible.');d.setFontSize(size);}
+   const parrafos=r.single?[[texto]]:texto.split('\n').map(p=>d.splitTextToSize(p,W)),lines=parrafos.flat(),lineH=size*.352778*1.15;
+   return {...r,size,lines,parrafos,lineH,height:lines.length*lineH+2};
+  });
   if(layout.reduce((n,r)=>n+r.height,0)+13<=maxH)break;
  }
  if(scale<.549)throw new Error('La información no cabe legible en esta medida. Use una etiqueta más grande o reduzca el texto; no se recortó ningún dato.');

@@ -1,5 +1,5 @@
-import {datosGuia, medidaGuia, validarGuia, crearGuia} from './guia-envio-v2.js?v=2026-12-02d';
-import {telefonoHonduras} from './telefonos.js?v=2026-12-02b';
+import {datosGuia, medidaGuia, validarGuia, crearGuia} from './guia-envio-v2.js?v=2026-12-02e';
+import {telefonoHonduras} from './telefonos.js?v=2026-12-02e';
 
 export function fichaDeCliente(c,clientes=[]){
  const cl=c.cliente||{},texto=v=>String(v||'').trim(),normal=v=>texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
