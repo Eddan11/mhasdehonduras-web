@@ -1,9 +1,8 @@
 import {datosGuia, medidaGuia, validarGuia, crearGuia} from './guia-envio-v2.js?v=2026-12-02a';
 import {telefonoHonduras} from './telefonos.js?v=2026-12-02b';
 
-export function telefonoDeCliente(c,clientes=[]){
+export function fichaDeCliente(c,clientes=[]){
  const cl=c.cliente||{},texto=v=>String(v||'').trim(),normal=v=>texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
- if(texto(cl.tel))return telefonoHonduras(cl.tel);
  let ficha;
  if(cl.id||c.clienteId)ficha=clientes.find(x=>x.id===(cl.id||c.clienteId));
  else{
@@ -11,9 +10,20 @@ export function telefonoDeCliente(c,clientes=[]){
   const candidatos=rtn?clientes.filter(x=>texto(x.rtn).replace(/\D/g,'')===rtn):clientes.filter(x=>normal(x.nombre)&&normal(x.nombre)===normal(cl.nombre));
   if(candidatos.length===1)ficha=candidatos[0];
  }
+ return ficha;
+}
+export function receptorDeCliente(c,clientes=[]){
+ const cl=c.cliente||{},ficha=fichaDeCliente(c,clientes)||{},texto=v=>String(v||'').trim();
+ const contacto=texto(cl.contacto)||texto(ficha.contacto)||(Array.isArray(ficha.contactos)?ficha.contactos:[]).map(p=>texto(p.nombre)).find(Boolean);
+ return contacto||texto(cl.nombre)||texto(ficha.nombre);
+}
+export function telefonoDeCliente(c,clientes=[]){
+ const cl=c.cliente||{},texto=v=>String(v||'').trim(),normal=v=>texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
+ if(texto(cl.tel))return telefonoHonduras(cl.tel);
+ const ficha=fichaDeCliente(c,clientes);
  if(!ficha)return '';
  const contactos=Array.isArray(ficha.contactos)?ficha.contactos:[];
- const contacto=normal(cl.contacto),coinciden=contacto?contactos.filter(p=>normal(p.nombre)===contacto):[];
+ const contacto=normal(receptorDeCliente(c,clientes)),coinciden=contacto?contactos.filter(p=>normal(p.nombre)===contacto):[];
  const tel=coinciden.length===1&&texto(coinciden[0].tel)?coinciden[0].tel:ficha.tel||(contactos.length===1?contactos[0].tel:'');
  return telefonoHonduras(tel);
 }
@@ -24,19 +34,19 @@ export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
   if(S.f.guiaId===c.id)return;
   Object.keys(S.f).filter(k=>k.startsWith('guia_')).forEach(k=>delete S.f[k]);
   const vendedor=(S.usuarios||[]).find(u=>u.id===c.vendedor)||{};
-  const g=datosGuia({...c,cliente:{...c.cliente,tel:telefonoDeCliente(c,S.cli)},vendedorInfo:{...vendedor,...c.vendedorInfo}},opciones());
+  const g=datosGuia({...c,cliente:{...c.cliente,contacto:receptorDeCliente(c,S.cli),tel:telefonoDeCliente(c,S.cli)},vendedorInfo:{...vendedor,...c.vendedorInfo}},opciones());
   g.telefono=telefonoHonduras(g.telefono);g.vendedorTel=telefonoHonduras(g.vendedorTel);
   Object.entries(g).forEach(([k,v])=>S.f['guia_'+k]=v);
   S.f.guia_ancho='';S.f.guia_alto='';S.f.guiaId=c.id;
  }
  function campo(k,label,multi=false){
   const id='guia_'+k,v=esc(S.f[id]??'');
-  return `<div class="field"><label for="${id}">${label}</label>${multi?`<textarea id="${id}" data-k="${id}" rows="3">${v}</textarea>`:`<input id="${id}" data-k="${id}" value="${v}">`}</div>`;
+  return `<div class="field"><label for="${id}">${label}</label>${multi?`<textarea id="${id}" data-k="${id}" rows="2">${v}</textarea>`:`<input id="${id}" data-k="${id}" value="${v}">`}</div>`;
  }
  function html(c){
   if(!S.f.guiaOpc)return '';inicializar(c);
-  return `<section class="card" aria-label="Guía de envío" style="margin-top:12px"><h3>Guía de envío</h3>
-  <div class="grid2">${['ancho','alto'].map(k=>`<div class="field"><label for="guia_${k}">${k==='ancho'?'Ancho':'Alto'} (pulgadas)</label><input id="guia_${k}" data-k="guia_${k}" inputmode="decimal" autocomplete="off" value="${esc(S.f['guia_'+k]||'')}"></div>`).join('')}</div>
+  return `<section class="card guia-form" aria-label="Guía de envío"><h3>Guía de envío</h3>
+  <div class="guia-medida" role="group" aria-label="Medida en pulgadas" title="Medida en pulgadas">${['ancho','alto'].map((k,n)=>`${n?'<span aria-hidden="true">×</span>':''}<input id="guia_${k}" aria-label="${k==='ancho'?'Ancho':'Alto'} (pulgadas)" data-k="guia_${k}" inputmode="decimal" autocomplete="off" size="3" value="${esc(S.f['guia_'+k]||'')}">`).join('')}</div>
   ${campo('direccion','Dirección',true)}
   <div class="grid2">${campo('destinatario','Nombre de quien recibe')}${campo('telefono','Teléfono de quien recibe')}</div>
   ${campo('contenido','Producto y cantidad',true)}
