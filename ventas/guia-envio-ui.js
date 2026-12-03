@@ -1,4 +1,22 @@
 import {datosGuia, medidaGuia, validarGuia, crearGuia} from './guia-envio-v2.js?v=2026-12-02a';
+import {telefonoHonduras} from './telefonos.js?v=2026-12-02b';
+
+export function telefonoDeCliente(c,clientes=[]){
+ const cl=c.cliente||{},texto=v=>String(v||'').trim(),normal=v=>texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').toUpperCase();
+ if(texto(cl.tel))return telefonoHonduras(cl.tel);
+ let ficha;
+ if(cl.id||c.clienteId)ficha=clientes.find(x=>x.id===(cl.id||c.clienteId));
+ else{
+  const rtn=texto(cl.rtn).replace(/\D/g,'');
+  const candidatos=rtn?clientes.filter(x=>texto(x.rtn).replace(/\D/g,'')===rtn):clientes.filter(x=>normal(x.nombre)&&normal(x.nombre)===normal(cl.nombre));
+  if(candidatos.length===1)ficha=candidatos[0];
+ }
+ if(!ficha)return '';
+ const contactos=Array.isArray(ficha.contactos)?ficha.contactos:[];
+ const contacto=normal(cl.contacto),coinciden=contacto?contactos.filter(p=>normal(p.nombre)===contacto):[];
+ const tel=coinciden.length===1&&texto(coinciden[0].tel)?coinciden[0].tel:ficha.tel||(contactos.length===1?contactos[0].tel:'');
+ return telefonoHonduras(tel);
+}
 
 export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
  const opciones=()=>({empresa:emp(),qV,vuDe});
@@ -6,7 +24,8 @@ export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
   if(S.f.guiaId===c.id)return;
   Object.keys(S.f).filter(k=>k.startsWith('guia_')).forEach(k=>delete S.f[k]);
   const vendedor=(S.usuarios||[]).find(u=>u.id===c.vendedor)||{};
-  const g=datosGuia({...c,vendedorInfo:{...vendedor,...c.vendedorInfo}},opciones());
+  const g=datosGuia({...c,cliente:{...c.cliente,tel:telefonoDeCliente(c,S.cli)},vendedorInfo:{...vendedor,...c.vendedorInfo}},opciones());
+  g.telefono=telefonoHonduras(g.telefono);g.vendedorTel=telefonoHonduras(g.vendedorTel);
   Object.entries(g).forEach(([k,v])=>S.f['guia_'+k]=v);
   S.f.guia_ancho='';S.f.guia_alto='';S.f.guiaId=c.id;
  }
@@ -28,7 +47,7 @@ export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
   const c=S.cot.find(x=>x.id===S.m?.id);if(!c||!window.jspdf)return;
   try{
    const medida={ancho:S.f.guia_ancho,alto:S.f.guia_alto};medidaGuia(medida);
-   const g={};for(const k of ['direccion','destinatario','telefono','contenido','vendedor','vendedorTel'])g[k]=String(S.f['guia_'+k]||'').trim();validarGuia(g);
+   const g={};for(const k of ['direccion','destinatario','telefono','contenido','vendedor','vendedorTel'])g[k]=String(S.f['guia_'+k]||'').trim();g.telefono=telefonoHonduras(g.telefono);g.vendedorTel=telefonoHonduras(g.vendedorTel);validarGuia(g);
    const pdf=crearGuia({...c,guiaEnvio:g},medida,{...opciones(),logo,jsPDF:window.jspdf.jsPDF});
    S.busy=true;draw();
    pdf.save('Guia '+c.numero+' - '+String(g.destinatario).replace(/[\\/:*?"<>|]+/g,'').slice(0,40)+'.pdf');

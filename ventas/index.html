@@ -312,7 +312,8 @@ import { crearImagenesCatalogo,miniaturaProducto } from "./imagenes-ui.js?v=2026
 import { crearCatalogoWeb } from "./catalogo-web-ui.js?v=2026-11-06f";
 import { crearCompras } from "./compras-ui.js?v=2026-11-30b";
 import { facturaConCopia } from "./factura-copia.js?v=2026-10-29e";
-import { crearGuiaUI } from "./guia-envio-ui.js?v=2026-12-02a";
+import { crearGuiaUI } from "./guia-envio-ui.js?v=2026-12-02b";
+import { telefonoHonduras } from "./telefonos.js?v=2026-12-02b";
 import { crearCompartirCliente } from "./compartir-cliente.js?v=2026-10-27i";
 import { leerFirmaProforma, firmaProformaValida } from "./proforma-ui.js?v=2026-11-30b";
 import { crearVentasDirectas, calcularDocumento, pdfInterno } from "./ventas-directas-ui.js?v=2026-11-30b";
@@ -2688,13 +2689,13 @@ const A = {
     if (sel === "__nuevo") {
       const nom = clean(S.f.cli_nombre);
       if (!nom) return toast("Escribe el nombre de la empresa.");
-      cliente = {nombre: nom, contacto: clean(S.f.cli_contacto), cargo: clean(S.f.cli_cargo), direccion: clean(S.f.cli_dir), rtn: clean(S.f.cli_rtn), tel: clean(S.f.cli_tel), email: clean(S.f.cli_email)};
+      cliente = {nombre: nom, contacto: clean(S.f.cli_contacto), cargo: clean(S.f.cli_cargo), direccion: clean(S.f.cli_dir), rtn: clean(S.f.cli_rtn), tel: telefonoHonduras(S.f.cli_tel), email: clean(S.f.cli_email)};
     } else {
       const c = S.cli.find(x => x.id === sel); if (!c) return toast("Ese cliente ya no existe.");
       const lista = contactosDe(c), cs = S.f.cli_ctc ?? "";
       let p = {};
       if (cs === "__nuevo") {
-        p = {nombre: clean(S.f.ctc_nombre), cargo: clean(S.f.ctc_cargo), tel: clean(S.f.ctc_tel), correo: clean(S.f.ctc_correo)};
+        p = {nombre: clean(S.f.ctc_nombre), cargo: clean(S.f.ctc_cargo), tel: telefonoHonduras(S.f.ctc_tel), correo: clean(S.f.ctc_correo)};
         if (!p.nombre) return toast("Escribe el nombre del contacto.");
         nuevoCtc = {c, lista: lista.concat([p])};
       } else if (cs !== "") p = lista[Number(cs)] || {};
@@ -3436,7 +3437,7 @@ const A = {
   ctcDel(v){ if (S.f.ce_ctcs) S.f.ce_ctcs.splice(Number(v), 1); draw(); },
   async cliSave(){
     const c = S.m.id ? S.cli.find(x => x.id === S.m.id) : null, g = (k, d) => S.f["ce_" + k] ?? d;
-    const ctcs = (S.f.ce_ctcs || contactosDe(c)).map(p => ({nombre: clean(p.nombre), cargo: clean(p.cargo), tel: clean(p.tel), correo: clean(p.correo)})).filter(p => p.nombre || p.tel || p.correo);
+    const ctcs = (S.f.ce_ctcs || contactosDe(c)).map(p => ({nombre: clean(p.nombre), cargo: clean(p.cargo), tel: telefonoHonduras(p.tel), correo: clean(p.correo)})).filter(p => p.nombre || p.tel || p.correo);
     const p0 = ctcs[0] || {};
     const data = {nombre: clean(g("nombre", c ? c.nombre : "")), contactos: ctcs, contacto: p0.nombre || "", direccion: clean(g("dir", c ? c.direccion : "")), rtn: clean(g("rtn", c ? c.rtn : "")),
       tel: p0.tel || "", email: p0.correo || "", cicloDias: Math.max(0, Math.round(Number(g("ciclo", c ? c.cicloDias : 0)) || 0))};
@@ -4018,7 +4019,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-02a";
+const APP_VER = "2026-12-02b";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
