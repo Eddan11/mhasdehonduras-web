@@ -49,8 +49,8 @@ export function crearAgenda(ctx){
    <div class="actions"><button class="btn" data-a="agPreparar" ${PZ.preparando?'disabled':''}>${PZ.preparando?'Preparando…':'Cargar plan comercial de esta semana'}</button><button class="btn" data-a="agReacomodar" ${PZ.preparando?'disabled':''}>Reacomodar sugerencias</button><small class="muted">${esc(fdate(lunes))}–${esc(fdate(sumarDia(lunes,5)))} · conserva tus citas fijas</small></div>
    ${!PZ.data?'<p class="empty">Cargando agenda…</p>':PZ.data.error?`<p class="empty">${esc(PZ.data.error)}</p>`:
    `<div class="${semana?'ag-week':'ag-single'}">${semana?dias.map(d=>dia(d,true)).join(''):dia(f)}</div>
-   ${atrasadas.length?`<details class="panel"><summary>Pendientes anteriores (${atrasadas.length})</summary>${atrasadas.map(tarjeta).join('')}</details>`:''}
-   <details class="panel ag-opciones"><summary>Oportunidades, recompras y cobros para agendar</summary>${oportunidades()}</details>`}`;
+   ${atrasadas.length?`<section class="panel"><h2>Pendientes anteriores (${atrasadas.length})</h2>${atrasadas.map(tarjeta).join('')}</section>`:''}
+   <section class="panel ag-opciones"><h2>Oportunidades, recompras y cobros para agendar</h2>${oportunidades()}</section>`}`;
  }
  const acciones={
   agHoy(){PZ.fecha=today();draw();},

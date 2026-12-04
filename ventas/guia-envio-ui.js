@@ -28,7 +28,7 @@ export function telefonoDeCliente(c,clientes=[]){
  return telefonoHonduras(tel);
 }
 
-export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
+export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast,medidaGuardada=()=>null,guardarMedida,puedeGuardarMedida=()=>false}){
  const opciones=()=>({empresa:emp(),qV,vuDe});
  function inicializar(c){
   if(S.f.guiaId===c.id)return;
@@ -37,7 +37,8 @@ export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
   const g=datosGuia({...c,cliente:{...c.cliente,contacto:receptorDeCliente(c,S.cli),tel:telefonoDeCliente(c,S.cli)},vendedorInfo:{...vendedor,...c.vendedorInfo}},opciones());
   g.telefono=telefonoHonduras(g.telefono);g.vendedorTel=telefonoHonduras(g.vendedorTel);
   Object.entries(g).forEach(([k,v])=>S.f['guia_'+k]=v);
-  S.f.guia_ancho='';S.f.guia_alto='';S.f.guiaId=c.id;
+  let medida=medidaGuardada();try{medidaGuia(medida);}catch{medida={ancho:3,alto:3};}
+  S.f.guia_ancho=String(medida.ancho);S.f.guia_alto=String(medida.alto);S.f.guiaId=c.id;
  }
  function campo(k,label,multi=false){
   const id='guia_'+k,v=esc(S.f[id]??'');
@@ -46,7 +47,7 @@ export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
  function html(c){
   if(!S.f.guiaOpc)return '';inicializar(c);
   return `<section class="card guia-form" aria-label="Guía de envío"><h3>Guía de envío</h3>
-  <div class="guia-medida" role="group" aria-label="Medida en pulgadas" title="Medida en pulgadas">${['ancho','alto'].map((k,n)=>`${n?'<span aria-hidden="true">×</span>':''}<input id="guia_${k}" aria-label="${k==='ancho'?'Ancho':'Alto'} (pulgadas)" data-k="guia_${k}" inputmode="decimal" autocomplete="off" size="3" value="${esc(S.f['guia_'+k]||'')}">`).join('')}</div>
+  <div class="guia-medida" role="group" aria-label="Medida en pulgadas" title="Medida en pulgadas">${['ancho','alto'].map((k,n)=>`${n?'<span aria-hidden="true">×</span>':''}<input id="guia_${k}" aria-label="${k==='ancho'?'Ancho':'Alto'} (pulgadas)" data-k="guia_${k}" inputmode="decimal" autocomplete="off" size="3" value="${esc(S.f['guia_'+k]||'')}">`).join('')}${guardarMedida&&puedeGuardarMedida()?`<button class="btn sm" type="button" data-a="guiaGuardarMedida" ${S.busy?'disabled':''}>Guardar</button>`:''}</div>
   ${campo('direccion','Dirección',true)}
   <div class="grid2">${campo('destinatario','Nombre de quien recibe')}${campo('telefono','Teléfono de quien recibe')}</div>
   ${campo('contenido','Producto y cantidad',true)}
@@ -65,5 +66,14 @@ export function crearGuiaUI({S,esc,emp,qV,vuDe,logo,draw,toast}){
   }catch(e){console.error(e);toast(e.message||'No se pudo preparar la guía.');}
   finally{S.busy=false;draw();}
  }
- return {html,generar};
+ async function guardar(){
+  if(!guardarMedida||!puedeGuardarMedida()||S.busy)return;
+  try{
+   const medida={ancho:Number(String(S.f.guia_ancho??'').replace(',','.')),alto:Number(String(S.f.guia_alto??'').replace(',','.'))};medidaGuia(medida);
+   S.busy=true;draw();await guardarMedida(medida);
+   toast('Medida guardada para las próximas guías.');
+  }catch(e){console.error(e);toast(e.message||'No se pudo guardar la medida.');}
+  finally{S.busy=false;draw();}
+ }
+ return {html,generar,guardar};
 }

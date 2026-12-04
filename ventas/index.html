@@ -314,7 +314,7 @@ import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, addDoc, d
   limit, startAfter, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { infoProducto, nombreConTamano } from "./producto-info.js?v=2026-11-06f";
 import { unidadTexto,abreviarTexto,textoNormal,expandirTexto } from "./unidades-texto.js?v=2026-11-06f";
-import { crearAgenda, horaAgenda, coincidencias } from "./agenda-ui.js?v=2026-11-20h";
+import { crearAgenda, horaAgenda, coincidencias } from "./agenda-ui.js?v=2026-12-04a";
 import { organizarPizarra } from "./pizarra-plan.js?v=2026-11-20b";
 import { crearGastos } from "./gastos-ui.js?v=2026-11-30b";
 import { crearCierre } from "./cierre-ui.js?v=2026-11-30b";
@@ -322,7 +322,7 @@ import { crearImagenesCatalogo,miniaturaProducto } from "./imagenes-ui.js?v=2026
 import { crearCatalogoWeb } from "./catalogo-web-ui.js?v=2026-11-06f";
 import { crearCompras } from "./compras-ui.js?v=2026-11-30b";
 import { facturaConCopia } from "./factura-copia.js?v=2026-10-29e";
-import { crearGuiaUI } from "./guia-envio-ui.js?v=2026-12-02f";
+import { crearGuiaUI } from "./guia-envio-ui.js?v=2026-12-04a";
 import { telefonoHonduras, telefonosFicha } from "./telefonos.js?v=2026-12-02f";
 import { crearCompartirCliente } from "./compartir-cliente.js?v=2026-12-02f";
 import { leerFirmaProforma, firmaProformaValida } from "./proforma-ui.js?v=2026-11-30b";
@@ -1107,7 +1107,7 @@ function vOportunidades(){
   </div>
   <section class="panel" style="margin-top:14px"><h2>Clientes por reponer <small>(${plan.recompras.length})</small></h2><p class="sub">Usa la última compra y respeta las fechas cambiadas o recordatorios quitados en Clientes.</p>${recompras || '<p class="pz-vacio">Sin recompras próximas pendientes de agendar.</p>'}<button class="btn sm" data-a="pzClientes">Ver todos en Toca pedir</button></section>
   <section class="panel"><h2>Para conseguir clientes sin anuncios</h2><p class="sub">Retoma primero las oportunidades de arriba. Después puedes preparar un estado con productos disponibles, revisar prospectos o pedir un referido a un cliente satisfecho.</p><div class="actions"><button class="btn sm" data-a="pzIdea" data-v="Publicar un estado de WhatsApp con productos disponibles y ofrecer cotización">Recordar publicar un estado</button><button class="btn sm" data-a="pzIdea" data-v="Pedir un referido a un cliente satisfecho">Recordar pedir un referido</button><button class="btn sm" data-a="pzProspectos">Ver prospectos</button></div></section>
-  ${nAtendidos?`<div class="actions"><button class="btn sm" data-a="pzVerAtendidos">${PZ.verAtendidos?'Ocultar':'Ver'} atendidos (${nAtendidos})</button></div>${PZ.verAtendidos?`<div class="pz-det">${[["espera","Esperando respuesta"],["produccion","Consultas a producción"],["cobros","Facturar y cobrar"],["abiertas","Cotizaciones abiertas"]].filter(([k])=>atendidos[k]?.length).map(([k,t])=>grupo(k,t,atendidos[k],"",true)).join("")}</div>`:''}`:''}`;
+  ${nAtendidos?`<section class="panel"><h2>Atendidos (${nAtendidos})</h2><div class="pz-det">${[["espera","Esperando respuesta"],["produccion","Consultas a producción"],["cobros","Facturar y cobrar"],["abiertas","Cotizaciones abiertas"]].filter(([k])=>atendidos[k]?.length).map(([k,t])=>grupo(k,t,atendidos[k],"",true)).join("")}</div></section>`:''}`;
 }
 function mTarea(){
   const todos=[...(PZ.data?.pendientes||[]),...(PZ.data?.hechas||PZ.data?.hechasHoy||[])];
@@ -2528,7 +2528,7 @@ function startData(){
   S.prod = []; S.cli = []; S.cot = []; S.cxp = []; S.usuarios = []; S.convs = []; gastosUI.reiniciar(); cierreUI.reiniciar(); prospectosUI.reiniciar();catalogoWebUI.reiniciar(); S.gastosGenerales = []; S.gastoForm = null; S.compras = []; S.proveedores = []; S.compraForm = false; S.compraCart = []; S.compraIntento = null;
   if (!r) return;
   const fact = r === "admin" || r === "facturador";
-  dataSubs.push(onSnapshot(doc(db, "config", "app"), s => { S.cfg = {emp: (s.exists() && s.data().emp) || {}}; render(); }, onErr));
+  dataSubs.push(onSnapshot(doc(db, "config", "app"), s => { S.cfg = {emp: (s.exists() && s.data().emp) || {}, guiaEnvioMedida: s.exists() ? s.data().guiaEnvioMedida : null}; render(); }, onErr));
   dataSubs.push(onSnapshot(collection(db, "productos"), q => { S.prod = mapDocs(q).sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999) || (a.nombre || "").localeCompare(b.nombre || "")); render(); }, onErr));
   const cliQ = fact ? collection(db, "clientes") : query(collection(db, "clientes"), where("asignado", "==", S.me.uid));
   dataSubs.push(onSnapshot(cliQ, q => { S.cli = mapDocs(q).map(telefonosFicha); render(); }, onErr));
@@ -2682,6 +2682,7 @@ const A = {
   qmenos(v){ const i = S.cart[Number(v)]; if (i && i.cant > vuDe(i).f) i.cant -= vuDe(i).f; draw(); },
   guia(){ S.f.guiaOpc = !S.f.guiaOpc; draw(); },
   async guiaGenerar(){ await guiaUI.generar(); },
+  async guiaGuardarMedida(){ await guiaUI.guardar(); },
   pdfInterno(){ const c = S.cot.find(x => x.id === S.m.id); if (c && window.jspdf) armarPdf(c, true).save("INTERNA " + nombrePdf(c)); },
   async share(){ const c = S.cot.find(x => x.id === S.m.id); if (c) { await compartirPdf(c); marcarEnviada(); } },
   rmp(v){ S.cart.splice(Number(v), 1); draw(); },
@@ -3973,7 +3974,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && e.target.classList && e.target.classList.contains("pc-in")) { e.preventDefault(); const ins = [...document.querySelectorAll(".pc-in")], i = ins.indexOf(e.target); if (ins[i + 1]) { ins[i + 1].focus(); ins[i + 1].select(); } }
   if (e.key === "Enter" && S.screen === "auth" && e.target.matches("#view input")) A.authGo();
 });
-const guiaUI=crearGuiaUI({S,esc,emp,qV,vuDe,logo:LOGO,draw,toast});
+const guiaUI=crearGuiaUI({S,esc,emp,qV,vuDe,logo:LOGO,draw,toast,medidaGuardada:()=>S.cfg.guiaEnvioMedida,puedeGuardarMedida:()=>S.admin,guardarMedida:async medida=>{if(!S.admin)throw Error("Solo el administrador puede cambiar la medida predeterminada.");await setDoc(doc(db,"config","app"),{guiaEnvioMedida:medida},{merge:true});S.cfg.guiaEnvioMedida=medida;}});
 document.addEventListener("focusout",e=>{const t=e.target;if(!t.matches?.('input[inputmode="tel"],input[type="tel"],input[data-k="em_pbx"],input[data-k="em_whatsapp"]'))return;const v=telefonoHonduras(t.value);if(v!==t.value){t.value=v;t.dispatchEvent(new Event("input",{bubbles:true}));}});
 document.addEventListener("input", e => {
   const t = e.target, k = t.dataset.k;
@@ -4031,7 +4032,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-03b";
+const APP_VER = "2026-12-04a";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
