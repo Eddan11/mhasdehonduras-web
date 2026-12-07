@@ -613,7 +613,7 @@ function vCotizar(){
   const campoCantidad = empaque ? "punidades" : "pcant";
   const valorCantidad = S.f[campoCantidad] ?? (empaque ? uni(psel) : 1);
   const etiquetaCantidad = empaque ? "Unidades por " + presPal(psel) : S.f.pmodo === "o" ? "Cantidad en unidad especial" : "Cantidad";
-  const ctcs = contactosDe(cliSel), ctcSel = S.f.cli_ctc ?? "";
+  const ctcs = contactosDe(cliSel), ctcSel = S.f.cli_ctc ?? (ctcs.length ? "0" : "");
   const ns = notasForm();
   return `<div class="narrow">
   <h1>${S.editId ? "Editar cotización" : "Nueva cotización"}</h1>
@@ -629,6 +629,7 @@ function vCotizar(){
     ${sel ? `<div class="cli-elegido"><div><b>${nuevo ? "Cliente nuevo" : empresa((cliSel || {}).nombre || "")}</b>${cliSel && cliSel.tel ? `<br><small class="muted">${esc(cliSel.tel)}</small>` : ""}</div><button class="btn sm" data-a="cliCambiar">Cambiar</button></div>`
     : `<div class="field"><label for="cli_q">Buscar cliente (nombre, contacto, teléfono o RTN)</label><input id="cli_q" data-k="cli_q" value="${fv("cli_q")}" placeholder="Escriba para buscar…" autocomplete="off"></div>
     <div class="cli-lista" id="cli_list">${cliListHtml()}</div>`}
+    ${sel ? `<label for="cot_incluir_contacto" style="display:inline-flex;align-items:center;gap:6px;margin:6px 0 12px"><input id="cot_incluir_contacto" type="checkbox" data-k="cot_incluir_contacto" style="width:16px;height:16px;min-height:16px;margin:0" ${S.f.cot_incluir_contacto===true?"checked":""}>Incluir contacto en la cotización</label>` : ""}
     ${nuevo ? `
     <div class="field"><label for="cn">Empresa</label><input id="cn" data-k="cli_nombre" value="${fv("cli_nombre")}" autocomplete="off" autocapitalize="words"></div>
     <div class="field"><label for="cc">Nombre del cliente (opcional)</label><input id="cc" data-k="cli_contacto" value="${fv("cli_contacto")}" autocomplete="off" autocapitalize="words" placeholder="Persona de contacto o dueño"></div>
@@ -643,6 +644,7 @@ function vCotizar(){
     <div class="field"><label for="cd">Dirección</label><input id="cd" data-k="cli_dir" data-redraw="1" value="${esc(S.f.cli_dir ?? cliSel.direccion ?? "")}"></div>
     ${!S.f.ctc_open && ctcSel !== "__nuevo" ? `<div class="row" style="align-items:center;margin-bottom:12px"><div>${ctcSel !== "" && ctcs[Number(ctcSel)] ? `<span class="muted">Atención:</span> <b>${esc(ctcTxt(ctcs[Number(ctcSel)]))}</b>` : ""}</div><button type="button" class="btn sm" data-a="ctcAbrir">${ctcSel !== "" ? "Modificar atención" : "Agregar atención"}</button></div>` : `
     <div class="field"><label for="cli_ctc">Atención a</label><select id="cli_ctc" data-k="cli_ctc" data-redraw="1">
+      ${ctcSel === "__cotizacion" ? `<option value="__cotizacion" selected>${esc(ctcTxt(S.f.ctc_copia || {}))}</option>` : ""}
       ${ctcs.map((p, n) => `<option value="${n}" ${ctcSel === String(n) ? "selected" : ""}>${esc(ctcTxt(p))}</option>`).join("")}
       <option value="" ${ctcSel === "" ? "selected" : ""}>Sin contacto (solo la empresa)</option>
       <option value="__nuevo" ${ctcSel === "__nuevo" ? "selected" : ""}>+ Agregar otra persona</option></select></div>
@@ -2418,7 +2420,7 @@ function armarPdf(c, interno, escala = 1){
   });
   y += 6;
   const cl = c.cliente || {};
-  [["Cliente:", cl.nombre]].concat(cl.contacto ? [["Atención:", [cl.contacto, cl.cargo].filter(Boolean).join(" · ")]] : [], [["Dirección:", cl.direccion], ["RTN:", cl.rtn]], c.ordenCompra ? [["Orden de compra:", c.ordenCompra]] : []).forEach(([k, val]) => {
+  [["Cliente:", String(cl.nombre || "").toLocaleUpperCase("es-HN")]].concat(cl.contacto ? [["Atención:", [cl.contacto, cl.cargo].filter(Boolean).join(" · ")]] : [], [["Dirección:", cl.direccion], ["RTN:", cl.rtn]], c.ordenCompra ? [["Orden de compra:", c.ordenCompra]] : []).forEach(([k, val]) => {
     fc(YEL); d.rect(M + half, y, half, 5.6, "F");
     d.setFont("helvetica", "bold"); d.setFontSize(9.5); tc(INK); d.text(k, M, y + 4);
     d.setFont("helvetica", "normal"); d.text(d.splitTextToSize(String(val || ""), half - 3)[0] || "", M + half + 1.5, y + 4); y += 5.6;
@@ -2620,8 +2622,8 @@ const A = {
   verMas(){ S.verMas = !S.verMas; drawHeader(); },
   addp(v){ const p = S.prod.find(x => x.id === v); if (!p) return; const i = S.cart.find(x => x.id === v); if (i) i.cant++; else S.cart.push({id: p.id, nombre: descripcionProducto({...p,presentacion:presDe(p),unidades:uni(p)}), precio: Number(p.precio) || 0, cant: 1}); draw(); },
 
-  cliPick(v){ if (v === "__nuevo") pasarBusquedaANuevo(); S.f.cli_sel = v; delete S.f.cli_q; ["cli_ctc", "ctc_open", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo"].forEach(k => delete S.f[k]); draw(); },
-  cliCambiar(){ ["cli_sel", "cli_nombre", "cli_contacto", "cli_cargo", "cli_ctc", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo", "cli_dir", "cli_rtn", "cli_tel", "cli_email"].forEach(k => delete S.f[k]); draw(); setTimeout(() => { const i = $("#cli_q"); if (i) i.focus(); }, 0); },
+  cliPick(v){ if (v === "__nuevo") pasarBusquedaANuevo(); S.f.cli_sel = v; delete S.f.cli_q; ["cli_ctc", "cot_incluir_contacto", "ctc_copia", "ctc_open", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo"].forEach(k => delete S.f[k]); draw(); },
+  cliCambiar(){ ["cli_sel", "cli_nombre", "cli_contacto", "cli_cargo", "cli_ctc", "cot_incluir_contacto", "ctc_copia", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo", "cli_dir", "cli_rtn", "cli_tel", "cli_email"].forEach(k => delete S.f[k]); draw(); setTimeout(() => { const i = $("#cli_q"); if (i) i.focus(); }, 0); },
   addSel(){
     const personalizado = esEtiquetaPersonalizada(S.prod.find(p => p.id === S.f.psel));
     if (S.f.psel === "__gen" || personalizado) {
@@ -2698,19 +2700,20 @@ const A = {
     let cliente, nuevoCtc = null;
     const V = vendCot();
     if (sel === "__nuevo") {
-      const nom = clean(S.f.cli_nombre);
+      const nom = clean(S.f.cli_nombre).toLocaleUpperCase("es-HN");
       if (!nom) return toast("Escribe el nombre de la empresa.");
       cliente = {nombre: nom, contacto: clean(S.f.cli_contacto), cargo: clean(S.f.cli_cargo), direccion: clean(S.f.cli_dir), rtn: clean(S.f.cli_rtn), tel: telefonoHonduras(S.f.cli_tel), email: clean(S.f.cli_email)};
     } else {
       const c = S.cli.find(x => x.id === sel); if (!c) return toast("Ese cliente ya no existe.");
-      const lista = contactosDe(c), cs = S.f.cli_ctc ?? "";
+      const lista = contactosDe(c), cs = S.f.cli_ctc ?? (lista.length ? "0" : "");
       let p = {};
       if (cs === "__nuevo") {
         p = {nombre: clean(S.f.ctc_nombre), cargo: clean(S.f.ctc_cargo), tel: telefonoHonduras(S.f.ctc_tel), correo: clean(S.f.ctc_correo)};
         if (!p.nombre) return toast("Escribe el nombre del contacto.");
         nuevoCtc = {c, lista: lista.concat([p])};
-      } else if (cs !== "") p = lista[Number(cs)] || {};
-      const nombre = clean(S.f.cli_nombre ?? c.nombre);
+      } else if (cs === "__cotizacion") p = S.f.ctc_copia || {};
+      else if (cs !== "") p = lista[Number(cs)] || {};
+      const nombre = clean(S.f.cli_nombre ?? c.nombre).toLocaleUpperCase("es-HN");
       if (!nombre) return toast("Escribe el nombre del cliente.");
       cliente = {id: c.id, nombre, contacto: p.nombre || "", cargo: p.cargo || "", direccion: clean(S.f.cli_dir ?? c.direccion), rtn: clean(S.f.cli_rtn ?? c.rtn), tel: p.tel || "", email: p.correo || ""};
     }
@@ -2722,6 +2725,7 @@ const A = {
         delete S.f.cli_ctc; ["ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo"].forEach(k => delete S.f[k]);
       }
       if (!cliente.id) { const ref = await addDoc(collection(db, "clientes"), {nombre: cliente.nombre, contacto: cliente.contacto || "", contactos: cliente.contacto || cliente.tel || cliente.email ? [{nombre: cliente.contacto || "", cargo: cliente.cargo || "", tel: cliente.tel || "", correo: cliente.email || ""}] : [], direccion: cliente.direccion, rtn: cliente.rtn, tel: cliente.tel, email: cliente.email, creado: (S.admin && S.f.cot_fecha && S.f.cot_fecha < today()) ? new Date(S.f.cot_fecha + "T12:00:00").getTime() : Date.now(), creadoPor: S.me.uid, creadoPorNombre: S.me.nombre || S.me.email, asignado: V.id}); cliente.id = ref.id; }
+      if (S.f.cot_incluir_contacto !== true) cliente = {...cliente, contacto: "", cargo: ""};
       const plazo = S.f.fpago === "Crédito" && puede("admin", "facturador") ? Number(S.f.cot_plazo ?? PLAZO_CRED) : null;
       if (plazo !== null && !plazoValido(plazo)) return toast("Escribe un plazo válido en días.");
       const items = S.cart.map(i => Object.assign({id: i.id, nombre: abreviarTexto(i.nombre), cant: Math.max(1, Math.round(i.cant)), precio: Math.round(i.precio * 1e6) / 1e6, unidad: i.unidad || "", desc: 0}, i.generico ? {generico: true} : {}, i.costoU!=null?{costoU:Number(i.costoU)}:{}, i.vu ? {vu: {n: vuDe(i).n, f: vuDe(i).f}} : {}));
@@ -3124,7 +3128,7 @@ const A = {
   },
   nuevaBlanco(silencio){
     S.editId = null; S.cart = [];
-    ["cli_sel", "cli_nombre", "cli_contacto", "cli_cargo", "cli_ctc", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo", "cli_dir", "cli_rtn", "cli_tel", "cli_email", "fpago", "cot_plazo", "cot_canal", "notas", "nsel", "ctc_open", "cot_oc", "flete", "psel", "pcant", "pmodo", "punidades", "pvu", "cot_fecha", "sin_comprobante", "cot_factura", "cot_noisv", "cot_fiscal", "cot_oce", "cot_constancia", "cot_sag", "cot_firma", "cot_po_fecha", "cot_po_entrega", "cot_po_ref", "cot_po_atencion", "gen_costo"].forEach(k => delete S.f[k]);
+    ["cli_sel", "cli_nombre", "cli_contacto", "cli_cargo", "cli_ctc", "cot_incluir_contacto", "ctc_copia", "ctc_nombre", "ctc_cargo", "ctc_tel", "ctc_correo", "cli_dir", "cli_rtn", "cli_tel", "cli_email", "fpago", "cot_plazo", "cot_canal", "notas", "nsel", "ctc_open", "cot_oc", "flete", "psel", "pcant", "pmodo", "punidades", "pvu", "cot_fecha", "sin_comprobante", "cot_factura", "cot_noisv", "cot_fiscal", "cot_oce", "cot_constancia", "cot_sag", "cot_firma", "cot_po_fecha", "cot_po_entrega", "cot_po_ref", "cot_po_atencion", "gen_costo"].forEach(k => delete S.f[k]);
     if (silencio !== true) draw();
   },
   editar(){
@@ -3133,9 +3137,12 @@ const A = {
     const cl = c.cliente || {};
     if (cl.id && S.cli.some(x => x.id === cl.id)) {
       S.f.cli_sel = cl.id;
-      S.f.cli_ctc = "";
+      const idx = contactosDe(S.cli.find(x => x.id === cl.id)).findIndex(p => p.nombre === cl.contacto && (p.cargo || "") === (cl.cargo || "") && (p.tel || "") === (cl.tel || ""));
+      S.f.cli_ctc = cl.contacto ? (idx >= 0 ? String(idx) : "__cotizacion") : (contactosDe(S.cli.find(x => x.id === cl.id)).length ? "0" : "");
+      if (S.f.cli_ctc === "__cotizacion") S.f.ctc_copia = {nombre:cl.contacto,cargo:cl.cargo || "",tel:cl.tel || "",correo:cl.email || ""};
     }
     else Object.assign(S.f, {cli_sel: "__nuevo", cli_nombre: cl.nombre || "", cli_contacto: cl.contacto || "", cli_dir: cl.direccion || "", cli_rtn: cl.rtn || "", cli_tel: cl.tel || "", cli_email: cl.email || ""});
+    S.f.cot_incluir_contacto = !!cl.contacto;
     S.f.sin_comprobante=c.sinComprobante===true;
     S.f.cot_noisv=!c.sinComprobante&&["exenta","exonerada"].includes(c.tratamientoFiscal);S.f.cot_fiscal=c.tratamientoFiscal||"exonerada";S.f.cot_oce=c.datosFiscales?.ordenCompraExenta||"";S.f.cot_constancia=c.datosFiscales?.constanciaExonerado||"";S.f.cot_sag=c.datosFiscales?.registroSag||"";S.f.cot_firma=c.firmaProforma||null;S.f.cot_po_fecha=c.datosPO?.fecha||"";S.f.cot_po_entrega=c.datosPO?.fechaRequerida||"";S.f.cot_po_ref=c.datosPO?.referencia||"";S.f.cot_po_atencion=c.datosPO?.atencion||"";
     S.f.fpago = c.formaPago || "Efectivo"; S.f.cot_plazo = c.plazo ?? PLAZO_CRED; S.f.notas = c.notas || ""; S.f.cot_oc = c.ordenCompra || ""; if (c.notasSel) S.f.nsel = Object.assign({}, c.notasSel); S.f.flete = Number(c.flete) ? String(c.flete) : ""; S.f.cot_fecha = c.fecha || today();
@@ -4032,7 +4039,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-04a";
+const APP_VER = "2026-12-07a";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
