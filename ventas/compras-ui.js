@@ -6,6 +6,12 @@ export function calcularVencimientoCompra(fecha,dias){
   const vence=new Date(base+n*864e5).toISOString().split('T')[0];
   return /^\d{4}-\d{2}-\d{2}$/.test(vence)?vence:'';
 }
+export function importesCompra(c){
+ if(c.estado==='blanco')return {sinIsv:null,conIsv:null};
+ const conIsv=Math.round((Number(c.total)||0)*100)/100,dato=x=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x));
+ const sinIsv=dato(c.isv)?Math.round((conIsv-Number(c.isv))*100)/100:dato(c.base)?Math.round((Number(c.base)+Number(c.cargos||0))*100)/100:null;
+ return {sinIsv,conIsv};
+}
 export function crearCompras(ctx) {
   const {S,esc,empresa=v=>esc(String(v??"").toLocaleUpperCase("es-HN")),L,fdate,today,r2,draw,toast,call,fallo,pagoForm,pagosHtml,saldo,leerPago,clearForm}=ctx;
   const uid=()=>crypto.randomUUID();
@@ -61,13 +67,16 @@ export function crearCompras(ctx) {
   }
   function vista() {
     const q=String(S.f.cpq||'').trim().toLowerCase();
-    const list=compras().filter(c=>!q||[c.proveedor,c.factura,c.numero].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))||(b.creado||0)-(a.creado||0));
+    const desde=S.f.cq_desde||'',hasta=S.f.cq_hasta||'';
+    const list=compras().filter(c=>(!q||[c.proveedor,c.factura,c.numero].join(' ').toLowerCase().includes(q))&&(!desde||(!!c.fecha&&c.fecha>=desde))&&(!hasta||(!!c.fecha&&c.fecha<=hasta))).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))||(b.creado||0)-(a.creado||0));
     const vigentes=list.filter(c=>c.estado!=='anulada'),saldosListos=vigentes.every(c=>cuenta(c));
     return `<h1>Compras</h1><p class="sub">Registre la compra una vez: mercadería recibida en Inventario y saldo del proveedor en Por pagar.</p>
       <div class="actions"><button class="btn pri" data-a="cpNueva">Nueva compra</button><button class="btn" data-a="cpPagarTab">Por pagar</button><button class="btn" data-a="cpInvTab">Inventario</button></div>
       ${S.compraForm?formulario():''}
       ${input('cpq','Buscar proveedor o referencia')}
-      <div class="panel"><div class="scroll">${list.length?`<table data-sort-default="0:desc"><thead><tr><th>Fecha</th><th>Proveedor / referencia</th><th>Recepción</th><th class="num">Total</th><th class="num">Saldo</th></tr></thead><tbody>${list.map(c=>`<tr class="click" tabindex="0" data-a="cpAbrir" data-v="${esc(c.id)}"><td>${fdate(c.fecha)}</td><td>${empresa(c.proveedor)}<br><small>${esc(c.factura)}</small></td><td>${esc(estado(c))}</td><td class="num">${L(c.total)}</td><td class="num">${c.estado==='anulada'?'—':cuenta(c)?L(saldo(cuenta(c))):'Cargando…'}</td></tr>`).join('')}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="3">Total vigente · ${vigentes.length} compras</th><td class="num"><b>${L(sumar(vigentes,c=>c.total))}</b></td><td class="num"><b>${saldosListos?L(sumar(vigentes,c=>saldo(cuenta(c)))):'Cargando…'}</b></td></tr></tfoot></table>`:'<p class="empty">No hay compras registradas.</p>'}</div></div>`;
+      <div class="row">${input('cq_desde','Desde','date',null,'data-redraw="1"')}${input('cq_hasta','Hasta','date',null,'data-redraw="1"')}<div class="actions"><button class="btn" data-a="cpFechasTodas">Todas las fechas</button></div></div>
+      ${desde&&hasta&&desde>hasta?'<p class="note">La fecha Desde debe ser anterior o igual a Hasta.</p>':''}
+      <div class="panel"><div class="scroll">${list.length?`<table data-sort-default="0:desc"><thead><tr><th>Fecha</th><th>Proveedor / referencia</th><th>Recepción</th><th class="num">Total sin ISV</th><th class="num">Total con ISV</th><th class="num">Saldo</th></tr></thead><tbody>${list.map(c=>`<tr class="click" tabindex="0" data-a="cpAbrir" data-v="${esc(c.id)}"><td>${fdate(c.fecha)}</td><td>${empresa(c.proveedor)}<br><small>${esc(c.factura)}</small></td><td>${esc(estado(c))}</td><td class="num">${importesCompra(c).sinIsv==null?'—':L(importesCompra(c).sinIsv)}</td><td class="num">${L(importesCompra(c).conIsv)}</td><td class="num">${c.estado==='anulada'?'—':cuenta(c)?L(saldo(cuenta(c))):'Cargando…'}</td></tr>`).join('')}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="3">Total vigente · ${vigentes.length} compras</th><td class="num"><b>${L(sumar(vigentes,c=>importesCompra(c).sinIsv))}</b></td><td class="num"><b>${L(sumar(vigentes,c=>importesCompra(c).conIsv))}</b></td><td class="num"><b>${saldosListos?L(sumar(vigentes,c=>saldo(cuenta(c)))):'Cargando…'}</b></td></tr>${list.some(c=>c.estado==='anulada')?`<tr class="tfoot"><th scope="row" colspan="3">Total anuladas</th><td class="num">${L(sumar(list.filter(c=>c.estado==='anulada'),c=>importesCompra(c).sinIsv))}</td><td class="num">${L(sumar(list.filter(c=>c.estado==='anulada'),c=>importesCompra(c).conIsv))}</td><td></td></tr>`:''}</tfoot></table>`:'<p class="empty">No hay compras con estos filtros.</p>'}</div>${list.some(c=>importesCompra(c).sinIsv==null)?'<p class="note">Hay compras sin desglose de ISV guardado; aparecen como — y no se suman en la columna sin ISV.</p>':''}</div>`;
   }
   function formulario() {
     if(S.f.cp_vencimiento!=='dias'&&!S.f.cp_vence)S.f.cp_vence=S.f.cp_fecha||today();
@@ -120,6 +129,7 @@ export function crearCompras(ctx) {
     }finally{S.busy=false;draw();}
   }
   const acciones={
+    cpFechasTodas(){delete S.f.cq_desde;delete S.f.cq_hasta;draw();},
     cpVencimiento(modo){
       if(!['fecha','dias'].includes(modo))return;
       const fecha=calcularVencimientoCompra(S.f.cp_vence||S.f.cp_fecha||today(),0),base=S.f.cp_fecha||today();
