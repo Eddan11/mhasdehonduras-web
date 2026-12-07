@@ -2280,22 +2280,44 @@ async function pdfImagen(bytes){
   await pg.render({canvasContext: cv.getContext("2d"), viewport: vp}).promise;
   return cv.toDataURL("image/jpeg", 0.85);
 }
+// Importes del documento emitido; no recalcular con precios actuales.
+function importesFactura(f){
+  if(f.estado === "blanco") return {sinIsv:null,conIsv:null};
+  const conIsv=r2(Number(f.total)||0), dato=x=>x!==null&&x!==undefined&&x!==""&&Number.isFinite(Number(x));
+  let sinIsv=null;
+  if(["exenta","exonerada"].includes(f.tratamientoFiscal)) sinIsv=conIsv;
+  else if(dato(f.isv)) sinIsv=r2(conIsv-Number(f.isv));
+  else if(dato(f.sub)) sinIsv=r2(Number(f.sub)-(Number(f.desc)||0));
+  return {sinIsv,conIsv};
+}
+function vendedorFacturaId(f){
+  const c=f.cotId?S.cot.find(x=>x.id===f.cotId):null;
+  return unif(f.vendedor||(c&&c.vendedor)||f.por||"");
+}
+function facturasFiltradas(){
+  const fl=S.f.fl_est||"usadas",por=S.f.fl_por||"",q=clean(S.f.flq).toLowerCase();
+  const desde=S.f.fl_desde||"",hasta=S.f.fl_hasta||"";
+  return (S.facturas||[]).filter(f=>(fl==="usadas"?f.estado!=="blanco":f.estado===fl)
+    &&(!por||vendedorFacturaId(f)===por)
+    &&(!q||[f.numero,f.cliente?.nombre,f.cliente?.rtn,f.cotNumero,f.porNombre].join(" ").toLowerCase().includes(q))
+    &&(!desde||(!!f.fecha&&f.fecha>=desde))&&(!hasta||(!!f.fecha&&f.fecha<=hasta)))
+    .sort((a,b)=>fl==="blanco"?a.n-b.n:b.n-a.n);
+}
 function vFacturas(){
   const all = S.facturas || [];
   const blancos = facBlancos(), sig = blancos[0], ult = facUltima();
   const ref = sig || all[0] || CAI_DEF;
   const dLim = ref.fechaLimite ? diffDays(ref.fechaLimite, today()) : null;
   const mes = today().slice(0, 7);
-  const facMes = r2(all.filter(f => f.estado === "emitida" && String(f.fecha || "").startsWith(mes)).reduce((a, f) => a + (Number(f.total) || 0), 0));
+  const enRango=!!(S.f.fl_desde||S.f.fl_hasta);
+  const facMes = sumarImportes((enRango?facturasFiltradas():all.filter(f=>String(f.fecha||"").startsWith(mes))).filter(f=>f.estado==="emitida"),f=>f.total);
   const fl = S.f.fl_est || "usadas", por = S.f.fl_por || "", q = clean(S.f.flq).toLowerCase();
-  let list = all.filter(f => fl === "usadas" ? f.estado !== "blanco" : f.estado === fl);
+  const list = facturasFiltradas();
   // La factura es del vendedor de la cotización (aunque la emita un facturador); las viejas lo toman de su cotización
-  const duenoFac = f => { const c = f.cotId ? S.cot.find(x => x.id === f.cotId) : null; return unif(f.vendedor || (c && c.vendedor) || f.por || ""); };
+  const duenoFac = vendedorFacturaId;
   const nomUid = uid => { const u = (S.usuarios || []).find(x => x.id === uid); return u ? (u.nombre || u.email || "") : ""; };
   const vendFac = f => nomUid(duenoFac(f)) || f.vendedorNombre || ((f.cotId && S.cot.find(x => x.id === f.cotId)) || {}).vendedorNombre || f.porNombre || "—";
-  if (por) list = list.filter(f => duenoFac(f) === por);
-  if (q) list = list.filter(f => [f.numero, f.cliente && f.cliente.nombre, f.cliente && f.cliente.rtn, f.cotNumero, f.porNombre].join(" ").toLowerCase().includes(q));
-  list = list.slice().sort((a, b) => fl === "blanco" ? a.n - b.n : b.n - a.n);
+
   const quienes = [...new Map(all.filter(f => f.estado !== "blanco").map(f => [duenoFac(f), vendFac(f)]).filter(([k]) => k)).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const cnt = k => all.filter(f => k === "usadas" ? f.estado !== "blanco" : f.estado === k).length;
   const fact = puede("admin", "facturador");
@@ -2306,7 +2328,7 @@ function vFacturas(){
     <div class="stat"><b>${sig ? esc(sig.numero.slice(-8)) : "—"}</b><span>Siguiente factura</span></div>
     <div class="stat ${blancos.length <= 10 ? "alert" : ""}"><b>${blancos.length}</b><span>Quedan en blanco</span></div>
     <div class="stat ${dLim != null && dLim <= 30 ? "alert" : ""}"><b>${ref.fechaLimite ? fdate(ref.fechaLimite) : "—"}</b><span>Fecha límite de emisión${dLim != null ? (dLim < 0 ? " · vencido" : " · " + dLim + " días") : ""}</span></div>
-    <div class="stat"><b>${L(facMes)}</b><span>Facturado este mes</span></div>
+    <div class="stat"><b>${L(facMes)}</b><span>${enRango?"Facturado del rango · con ISV":"Facturado este mes · con ISV"}</span></div>
   </div>
   ${blancos.length <= 10 ? `<div class="panel" style="border-color:var(--warn);padding:12px"><b>${blancos.length ? "Quedan pocas facturas en blanco." : "No hay facturas en blanco."}</b> ${S.admin ? "Carga más páginas del talonario abajo." : "Avisa al administrador para que cargue más páginas del talonario."}</div>` : ""}
   <div class="panel">
@@ -2315,20 +2337,28 @@ function vFacturas(){
       <div class="field" style="flex:2 1 220px"><label for="flq">Buscar</label><input id="flq" data-k="flq" value="${fv("flq")}" placeholder="Número, empresa, RTN o cotización"></div>
       <div class="field"><label for="flpor">Vendedor</label><select id="flpor" data-k="fl_por" data-redraw="1"><option value="">Todos</option>${quienes.map(([u, n]) => `<option value="${esc(u)}" ${por === u ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
     </div>
-    <div class="actions" style="margin-top:4px"><button class="btn" data-a="facExcel" ${S.busy || !all.length ? "disabled" : ""}>Descargar Excel</button></div>
+    <div class="row">
+      <div class="field"><label for="fl_desde">Desde</label><input id="fl_desde" type="date" data-k="fl_desde" data-redraw="1" value="${fv("fl_desde")}" ${S.f.fl_hasta?'max="'+esc(S.f.fl_hasta)+'"':""}></div>
+      <div class="field"><label for="fl_hasta">Hasta</label><input id="fl_hasta" type="date" data-k="fl_hasta" data-redraw="1" value="${fv("fl_hasta")}" ${S.f.fl_desde?'min="'+esc(S.f.fl_desde)+'"':""}></div>
+      <div class="actions"><button class="btn" data-a="flLimpiarFechas">Todas las fechas</button></div>
+    </div>
+    ${S.f.fl_desde&&S.f.fl_hasta&&S.f.fl_desde>S.f.fl_hasta?'<p class="note">La fecha Desde debe ser anterior o igual a Hasta.</p>':""}
+    <div class="actions" style="margin-top:4px"><button class="btn" data-a="facExcel" ${S.busy || !list.length ? "disabled" : ""}>Descargar Excel</button></div>
     <div class="scroll">
-    ${list.length ? `<table><thead><tr><th>Factura</th><th>Fecha</th><th>Empresa</th><th>Cotización</th><th>Vendedor</th><th class="num">Total</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${list.length ? `<table><thead><tr><th>Factura</th><th>Fecha</th><th>Empresa</th><th>Cotización</th><th>Vendedor</th><th class="num">Total sin ISV</th><th class="num">Total con ISV</th><th>Estado</th><th></th></tr></thead><tbody>
       ${list.map(f => { const [et, ec] = ESTADO_FAC[f.estado] || [f.estado, ""]; return `<tr>
         <td><b>${esc(f.numero)}</b></td>
         <td>${f.fecha ? fdate(f.fecha) : ""}</td>
         <td>${empresa((f.cliente && f.cliente.nombre) || "")}${f.cliente && f.cliente.rtn ? `<br><small class="muted">RTN ${esc(f.cliente.rtn)}</small>` : ""}</td>
         <td>${f.cotId ? `<a href="#" data-a="facCot" data-v="${esc(f.cotId)}">${esc(f.cotNumero || "")}</a>` : ""}</td>
         <td>${f.estado === "blanco" ? "" : esc(vendFac(f))}${f.emitidaEn ? `<br><small class="muted">${unif(f.por) !== duenoFac(f) && f.por ? "Facturó " + esc(nomUid(unif(f.por)) || f.porNombre || "") + " · " : ""}${horaTxt(f.emitidaEn)}</small>` : ""}</td>
-        <td class="num">${f.estado === "blanco" ? "" : L(f.total)}</td>
+        <td class="num">${importesFactura(f).sinIsv==null?"—":L(importesFactura(f).sinIsv)}</td>
+        <td class="num">${f.estado === "blanco" ? "" : L(importesFactura(f).conIsv)}</td>
         <td><span class="badge ${ec}">${et}</span>${f.historica ? ` <span class="badge">Histórica</span>` : ""}${f.anulada ? `<br><small class="muted">${esc(f.anulada.motivo || "")}${f.anulada.porNombre ? " · " + esc(f.anulada.porNombre) : ""}</small>` : ""}</td>
         <td><div class="actions" style="margin:0">${f.historica ? "" : `<button class="btn sm" data-a="facPdf" data-v="${f.n}" ${S.busy ? "disabled" : ""}>${f.estado === "emitida" ? "Original y copia" : "PDF"}</button>`}${f.estado === "emitida" && !f.historica ? `<button class="btn sm" data-a="facPdfOriginal" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Descargar original</button>` : ""}${(f.estado === "emitida" && fact) || (f.estado === "blanco" && S.admin) ? `<button class="btn sm danger" data-a="facAnular" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Anular</button>` : ""}</div></td></tr>`; }).join("")}
-    </tbody><tfoot>${[['emitida','Total emitidas'],['anulada','Total anuladas']].filter(([estado])=>list.some(f=>f.estado===estado)).map(([estado,label])=>`<tr class="tfoot"><th scope="row" colspan="5">${label}</th><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>f.total))}</b></td><td colspan="2"></td></tr>`).join('')}</tfoot></table>` : `<p class="empty">${all.length ? "No hay facturas con ese filtro." : "Todavía no hay talonario cargado."}</p>`}
+    </tbody><tfoot>${[['emitida','Total emitidas'],['anulada','Total anuladas']].filter(([estado])=>list.some(f=>f.estado===estado)).map(([estado,label])=>`<tr class="tfoot"><th scope="row" colspan="5">${label} · ${list.filter(f=>f.estado===estado).length} facturas</th><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).sinIsv))}</b></td><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).conIsv))}</b></td><td colspan="2"></td></tr>`).join('')}</tfoot></table>` : `<p class="empty">${all.length ? "No hay facturas con ese filtro." : "Todavía no hay talonario cargado."}</p>`}
     </div>
+    ${list.some(f=>f.estado!=="blanco"&&importesFactura(f).sinIsv==null)?'<p class="note">Hay facturas sin desglose de ISV guardado; su total sin ISV aparece como — y no se suma en esa columna.</p>':""}
     ${ult ? `<p class="note">Última emitida: ${esc(ult.numero)} · ${fdate(ult.fecha)} · ${empresa((ult.cliente && ult.cliente.nombre) || "")}${ult.porNombre ? " · " + esc(ult.porNombre) : ""}</p>` : ""}
   </div>
   ${S.admin ? vTalonario(all) : ""}`;
@@ -2923,6 +2953,7 @@ const A = {
   },
   facCot(v){ A.open(v); },
   flEst(v){ S.f.fl_est = v; draw(); },
+  flLimpiarFechas(){ delete S.f.fl_desde; delete S.f.fl_hasta; draw(); },
   async facAnularAnterior(){
     const c=S.cot.find(x=>x.id===S.m?.id);if(!c||!puede("admin","facturador")||S.busy)return;
     const motivo=clean(prompt("Anular factura "+c.factura.numero+" de "+c.numero+" por "+L(c.total)+".\nEl número se conservará anulado y la cotización volverá a Por facturar.\n\nEscriba el motivo:")||"");if(!motivo)return;
@@ -3002,16 +3033,27 @@ const A = {
       const ExcelJS = await cargarExcelJS();
       const wb = new ExcelJS.Workbook(); wb.creator = "MHAS Ventas";
       const ws = wb.addWorksheet("Facturas", {views: [{state: "frozen", ySplit: 1}]});
-      const cols = [["Factura", 22], ["Fecha", 12], ["Cliente", 38], ["RTN", 17], ["Cotización", 13], ["Vendedor", 20], ["Facturó", 20], ["Forma de pago", 15], ["Subtotal", 13], ["Descuento", 12], ["Gravado", 13], ["ISV 15%", 12], ["Total", 13], ["Estado", 11], ["Motivo anulación", 30], ["CAI", 40], ["Exento", 13], ["Exonerado", 13], ["Tratamiento fiscal", 18]];
+      const cols = [["Factura", 22], ["Fecha", 12], ["Cliente", 38], ["RTN", 17], ["Cotización", 13], ["Vendedor", 20], ["Facturó", 20], ["Forma de pago", 15], ["Subtotal", 13], ["Descuento", 12], ["Gravado", 13], ["ISV 15%", 12], ["Total con ISV", 15], ["Estado", 11], ["Motivo anulación", 30], ["CAI", 40], ["Exento", 13], ["Exonerado", 13], ["Tratamiento fiscal", 18], ["Total sin ISV", 15]];
       ws.columns = cols.map(([h, w]) => ({header: h, width: w}));
       ws.getRow(1).font = {bold: true}; ws.getRow(1).fill = {type: "pattern", pattern: "solid", fgColor: {argb: "FFE0A526"}};
-      (S.facturas || []).filter(f => f.estado !== "blanco").sort((a, b) => b.n - a.n).forEach(f => {
+      const lista = facturasFiltradas().filter(f=>f.estado!=="blanco");
+      lista.forEach(f => {
         const an = f.estado === "anulada";
         const row = ws.addRow([f.numero, f.fecha ? fdate(f.fecha) : "", (f.cliente && f.cliente.nombre) || "", (f.cliente && f.cliente.rtn) || "", f.cotNumero || "", (() => { const c = f.cotId ? S.cot.find(x => x.id === f.cotId) : null, k = unif(f.vendedor || (c && c.vendedor) || f.por || ""), u = (S.usuarios || []).find(x => x.id === k); return (u && (u.nombre || u.email)) || f.vendedorNombre || (c && c.vendedorNombre) || ""; })(), f.porNombre || "", f.formaPago || "",
-          an ? 0 : f.sub || 0, an ? 0 : f.desc || 0, an ? 0 : f.gravado || 0, an ? 0 : f.isv || 0, an ? 0 : f.total || 0, (ESTADO_FAC[f.estado] || [f.estado])[0], (f.anulada && f.anulada.motivo) || "", f.cai || "", an?0:f.exento||0, an?0:f.exonerado||0,f.tratamientoFiscal||"gravada"]);
-        [9, 10, 11, 12, 13, 17, 18].forEach(c => row.getCell(c).numFmt = '"L." #,##0.00');
+          f.sub || 0, f.desc || 0, f.gravado || 0, f.isv || 0, importesFactura(f).conIsv, (ESTADO_FAC[f.estado] || [f.estado])[0], (f.anulada && f.anulada.motivo) || "", f.cai || "", f.exento||0, f.exonerado||0,f.tratamientoFiscal||"gravada",importesFactura(f).sinIsv]);
+        [9, 10, 11, 12, 13, 17, 18, 20].forEach(c => row.getCell(c).numFmt = '"L." #,##0.00');
         if (an) row.font = {color: {argb: "FFB42318"}};
       });
+      const numericas=[9,10,11,12,13,17,18,20];
+      for(const [estado,label] of [["emitida","Total emitidas"],["anulada","Total anuladas"]]){
+        const filas=lista.map((f,i)=>f.estado===estado?i+2:null).filter(Boolean);
+        if(!filas.length)continue;
+        const total=ws.addRow([label]);total.font={bold:true};
+        numericas.forEach(col=>{const letra=ws.getColumn(col).letter;
+          total.getCell(col).value={formula:filas.map(n=>letra+n).join("+")};
+          total.getCell(col).numFmt='"L." #,##0.00';
+        });
+      }
       ws.autoFilter = {from: {row: 1, column: 1}, to: {row: 1, column: cols.length}};
       const buf = await wb.xlsx.writeBuffer();
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
@@ -4039,7 +4081,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-07a";
+const APP_VER = "2026-12-07b";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
