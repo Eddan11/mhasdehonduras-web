@@ -284,6 +284,7 @@ label{font-weight:500;line-height:1.5;margin-bottom:6px}
 .row{gap:12px}
 .narrow{width:100%;min-width:0}
 @media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}.panel,.sheet{padding:16px}.row>.field{flex-basis:100%}.pz-add{grid-template-columns:minmax(0,1fr)}.pz-add .pz-txtf{grid-column:auto}}
+.orden-columna{display:inline-flex;align-items:center;justify-content:inherit;gap:6px;border:0;background:transparent;color:inherit;font:inherit;font-weight:inherit;padding:4px 0;min-height:28px;cursor:pointer;text-align:inherit;white-space:inherit}.orden-columna:hover{color:var(--text,#fff)}.orden-columna:focus-visible{outline:2px solid var(--gold);outline-offset:3px}.orden-icono{flex:0 0 18px;opacity:.7}.orden-columna[data-direccion="asc"] .orden-abajo,.orden-columna[data-direccion="desc"] .orden-arriba{opacity:.25}.orden-columna[data-direccion]:not([data-direccion=""]) .orden-icono{color:var(--gold);opacity:1}
 /* Nombres comerciales: solo presentación; los contactos conservan su formato. */
 #cn,#ce_nombre,#cp_prov,#pp_nombre{ text-transform:uppercase; }
 body:has(.prospectos-vista){overflow-anchor:none}
@@ -320,7 +321,8 @@ import { crearGastos } from "./gastos-ui.js?v=2026-11-30b";
 import { crearCierre } from "./cierre-ui.js?v=2026-11-30b";
 import { crearImagenesCatalogo,miniaturaProducto } from "./imagenes-ui.js?v=2026-11-06f";
 import { crearCatalogoWeb } from "./catalogo-web-ui.js?v=2026-11-06f";
-import { crearCompras } from "./compras-ui.js?v=2026-11-30b";
+import { crearCompras } from "./compras-ui.js?v=2026-12-07c";
+import { crearOrdenTablas } from "./orden-tablas.js?v=2026-12-07c";
 import { facturaConCopia } from "./factura-copia.js?v=2026-10-29e";
 import { crearGuiaUI } from "./guia-envio-ui.js?v=2026-12-04a";
 import { telefonoHonduras, telefonosFicha } from "./telefonos.js?v=2026-12-02f";
@@ -915,7 +917,7 @@ function vPagar(){
     ${pend.length ? `<table><thead><tr><th>Proveedor</th><th>Vence</th><th class="num">Monto</th><th class="num">Saldo</th><th>Situación</th></tr></thead><tbody>${pend.map(fila).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Totales</th><td class="num">${L(sumarImportes(pend,x=>x.monto))}</td><td class="num"><b>${L(total)}</b></td><td></td></tr></tfoot></table>` : `<p class="empty">No debes nada a proveedores.</p>`}
   </div></div>
   ${pag.length ? `<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Pagadas (${pag.length})</h2><button class="btn sm" data-a="verPagadas">${S.verPagadas ? "Ocultar" : "Ver"}</button></div>
-    ${S.verPagadas ? `<div class="scroll" style="margin-top:10px"><table><tbody>${pag.map(fila).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Totales pagadas</th><td class="num">${L(sumarImportes(pag,x=>x.monto))}</td><td class="num">${L(sumarImportes(pag,saldo))}</td><td></td></tr></tfoot></table></div>` : ""}</div>` : ""}`;
+    ${S.verPagadas ? `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Proveedor</th><th>Vence</th><th class="num">Monto</th><th class="num">Saldo</th><th>Situación</th></tr></thead><tbody>${pag.map(fila).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Totales pagadas</th><td class="num">${L(sumarImportes(pag,x=>x.monto))}</td><td class="num">${L(sumarImportes(pag,saldo))}</td><td></td></tr></tfoot></table></div>` : ""}</div>` : ""}`;
 }
 
 /* ---------- vista: chats de WhatsApp ---------- */
@@ -1711,7 +1713,7 @@ function drawModal(){
 function pagosHtml(x){
   const p = x.pagos || [];
   if (!p.length) return "";
-  return `<h2 style="margin-top:16px">Pagos</h2><div class="scroll"><table><tbody>${p.map(pg => `<tr><td>${fdate(pg.fecha)}</td><td>${esc(pg.metodo || "")}${pg.ref ? " · " + esc(pg.ref) : ""}</td><td class="num">${L(pg.monto)}</td></tr>`).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Total pagado</th><td class="num"><b>${L(sumarImportes(p,pg=>pg.monto))}</b></td></tr></tfoot></table></div>`;
+  return `<h2 style="margin-top:16px">Pagos</h2><div class="scroll"><table><thead><tr><th>Fecha</th><th>Método / referencia</th><th class="num">Monto</th></tr></thead><tbody>${p.map(pg => `<tr><td>${fdate(pg.fecha)}</td><td>${esc(pg.metodo || "")}${pg.ref ? " · " + esc(pg.ref) : ""}</td><td class="num">${L(pg.monto)}</td></tr>`).join("")}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="2">Total pagado</th><td class="num"><b>${L(sumarImportes(p,pg=>pg.monto))}</b></td></tr></tfoot></table></div>`;
 }
 function pagoForm(x, act){
   return `<hr class="sep"><h2>${x.estado === "aprobada" && (x.anticipoContraEntrega || ["Contra entrega","50/50"].includes(x.formaPago)) ? "Registrar anticipo" : "Registrar pago"}</h2>${x.estado === "aprobada" && (x.anticipoContraEntrega || ["Contra entrega","50/50"].includes(x.formaPago)) ? `<p class="note">Registre únicamente el ingreso verificado. Se conservará al facturar y se descontará del saldo.</p>` : ""}
@@ -3996,6 +3998,7 @@ const catalogoWebUI=crearCatalogoWeb({S,esc,L,miniatura: p=>miniaturaProducto(p,
  guardar:async datos=>{if(!S.admin)throw Error("Solo el administrador.");return runTransaction(db,async tx=>{const ref=doc(db,"config","catalogo_web"),d=await tx.get(ref),revision=d.exists()?Number(d.data().revision)||0:0;if(revision!==datos.revision)throw Error("La configuración cambió. Pulse Actualizar antes de guardar.");tx.set(ref,{familias:datos.familias,revision:revision+1,actualizado:Date.now(),por:S.me.uid});});},
  editarProducto:id=>A.prodEdit(id),nuevoProducto:cat=>{clearProd();S.f.pe_cat=cat;S.m={type:"prod",id:null};draw();}});
 Object.assign(A,catalogoWebUI.acciones);
+crearOrdenTablas({ambito:raiz=>raiz==="sheet"?"modal:"+String(S.m?.type||"")+":"+String(S.m?.id||""):S.tab});
 const comprasUI = crearCompras({S,esc,empresa,L,fdate,today,r2,draw,toast,fallo,pagoForm,pagosHtml,saldo,leerPago,clearForm,call: d => fnCompras(d)});
 Object.assign(A, comprasUI.acciones);
 const agendaUI=crearAgenda({S,PZ,esc,fdate,today,draw,toast,call:d=>fnAsistente(d),cargar:pzCargar,oportunidades:vOportunidades});
@@ -4081,7 +4084,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-07b";
+const APP_VER = "2026-12-07c";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
