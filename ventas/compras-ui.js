@@ -61,13 +61,13 @@ export function crearCompras(ctx) {
   }
   function vista() {
     const q=String(S.f.cpq||'').trim().toLowerCase();
-    const list=compras().filter(c=>!q||[c.proveedor,c.factura,c.numero].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(a.fecha||'9999-12-31').localeCompare(String(b.fecha||'9999-12-31'))||(a.creado||0)-(b.creado||0));
+    const list=compras().filter(c=>!q||[c.proveedor,c.factura,c.numero].join(' ').toLowerCase().includes(q)).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))||(b.creado||0)-(a.creado||0));
     const vigentes=list.filter(c=>c.estado!=='anulada'),saldosListos=vigentes.every(c=>cuenta(c));
     return `<h1>Compras</h1><p class="sub">Registre la compra una vez: mercadería recibida en Inventario y saldo del proveedor en Por pagar.</p>
       <div class="actions"><button class="btn pri" data-a="cpNueva">Nueva compra</button><button class="btn" data-a="cpPagarTab">Por pagar</button><button class="btn" data-a="cpInvTab">Inventario</button></div>
       ${S.compraForm?formulario():''}
       ${input('cpq','Buscar proveedor o referencia')}
-      <div class="panel"><div class="scroll">${list.length?`<table><thead><tr><th>Fecha</th><th>Proveedor / referencia</th><th>Recepción</th><th class="num">Total</th><th class="num">Saldo</th></tr></thead><tbody>${list.map(c=>`<tr class="click" tabindex="0" data-a="cpAbrir" data-v="${esc(c.id)}"><td>${fdate(c.fecha)}</td><td>${empresa(c.proveedor)}<br><small>${esc(c.factura)}</small></td><td>${esc(estado(c))}</td><td class="num">${L(c.total)}</td><td class="num">${c.estado==='anulada'?'—':cuenta(c)?L(saldo(cuenta(c))):'Cargando…'}</td></tr>`).join('')}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="3">Total vigente · ${vigentes.length} compras</th><td class="num"><b>${L(sumar(vigentes,c=>c.total))}</b></td><td class="num"><b>${saldosListos?L(sumar(vigentes,c=>saldo(cuenta(c)))):'Cargando…'}</b></td></tr></tfoot></table>`:'<p class="empty">No hay compras registradas.</p>'}</div></div>`;
+      <div class="panel"><div class="scroll">${list.length?`<table data-sort-default="0:desc"><thead><tr><th>Fecha</th><th>Proveedor / referencia</th><th>Recepción</th><th class="num">Total</th><th class="num">Saldo</th></tr></thead><tbody>${list.map(c=>`<tr class="click" tabindex="0" data-a="cpAbrir" data-v="${esc(c.id)}"><td>${fdate(c.fecha)}</td><td>${empresa(c.proveedor)}<br><small>${esc(c.factura)}</small></td><td>${esc(estado(c))}</td><td class="num">${L(c.total)}</td><td class="num">${c.estado==='anulada'?'—':cuenta(c)?L(saldo(cuenta(c))):'Cargando…'}</td></tr>`).join('')}</tbody><tfoot><tr class="tfoot"><th scope="row" colspan="3">Total vigente · ${vigentes.length} compras</th><td class="num"><b>${L(sumar(vigentes,c=>c.total))}</b></td><td class="num"><b>${saldosListos?L(sumar(vigentes,c=>saldo(cuenta(c)))):'Cargando…'}</b></td></tr></tfoot></table>`:'<p class="empty">No hay compras registradas.</p>'}</div></div>`;
   }
   function formulario() {
     if(S.f.cp_vencimiento!=='dias'&&!S.f.cp_vence)S.f.cp_vence=S.f.cp_fecha||today();
