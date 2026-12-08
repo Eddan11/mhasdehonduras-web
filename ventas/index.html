@@ -328,7 +328,7 @@ import { crearGuiaUI } from "./guia-envio-ui.js?v=2026-12-04a";
 import { telefonoHonduras, telefonosFicha } from "./telefonos.js?v=2026-12-02f";
 import { crearCompartirCliente } from "./compartir-cliente.js?v=2026-12-02f";
 import { leerFirmaProforma, firmaProformaValida } from "./proforma-ui.js?v=2026-11-30b";
-import { crearVentasDirectas, calcularDocumento, pdfInterno } from "./ventas-directas-ui.js?v=2026-11-30b";
+import { crearVentasDirectas, calcularDocumento, filasDocumento, pdfInterno } from "./ventas-directas-ui.js?v=2026-12-08b";
 import { crearPlantillasProspectos } from "./prospectos-plantillas.js?v=2026-10-28i";
 import { crearContactoProspecto } from "./prospectos-correo.js?v=2026-12-02f";
 import { crearProspectos } from "./prospectos-ui.js?v=2026-12-02f";
@@ -767,7 +767,7 @@ function cliListHtml(){
     (lista.length ? "" : `<p class="empty" style="padding:10px">Ningún cliente coincide${qv ? ": se tomará como cliente nuevo." : "."}</p>`);
 }
 function totalsHtml(cc, simple){
-  if(cc.sinComprobante)return `<div><span>Productos</span><span>${L(cc.base)}</span></div>${cc.flete?`<div><span>Flete</span><span>${L(cc.flete)}</span></div>`:""}<div class="t"><span>Importe a cobrar</span><span>${L(cc.total)}</span></div><small class="muted">Registro sin comprobante. Tratamiento fiscal por revisar.</small>`;
+  if(cc.sinComprobante)return `<div><span>Productos</span><span>${L(cc.base)}</span></div>${cc.flete?`<div><span>Servicio de entrega</span><span>${L(cc.flete)}</span></div>`:""}<div class="t"><span>Importe a cobrar</span><span>${L(cc.total)}</span></div><small class="muted">Registro sin comprobante. Tratamiento fiscal por revisar.</small>`;
   if (simple) return `<div><span class="muted">Subtotal</span><span>${L(cc.base)}</span></div>
     ${cc.flete ? `<div><span class="muted">Flete</span><span>${L(cc.flete)}</span></div>` : ""}
     <div><span class="muted">${cc.noIsv?(cc.tratamientoFiscal==='exenta'?'ISV · exenta':'ISV · exonerada'):'ISV 15%'}</span><span>${L(cc.isv)}</span></div>
@@ -2389,7 +2389,7 @@ function waLink(c){
   const lines = [`*Cotización ${c.numero}* – ${emp().nombre}`, ""];
   const cc = calcCot(c);
   (c.items || []).forEach((i, n) => lines.push(`${qV(i)} ${unidadLinea(i,qV(i))} x ${abreviarTexto(i.nombre)} = ${L(cc.lines[n].imp)}`));
-  lines.push("", `Subtotal: ${L(cc.base)}`, ...(cc.flete ? [`Flete: ${L(cc.flete)}`] : []), ...(c.sinComprobante?["Registro comercial sin comprobante fiscal"]:[`${cc.noIsv?(cc.tratamientoFiscal==='exenta'?'ISV · exenta':'ISV · exonerada'):'ISV 15%'}: ${L(cc.isv)}`]), `*Total: ${L(cc.total)}*`);
+  lines.push("", `Subtotal: ${L(cc.base)}`, ...(cc.flete ? [`${c.sinComprobante?"Servicio de entrega":"Flete"}: ${L(cc.flete)}`] : []), ...(c.sinComprobante?["Registro comercial sin comprobante fiscal"]:[`${cc.noIsv?(cc.tratamientoFiscal==='exenta'?'ISV · exenta':'ISV · exonerada'):'ISV 15%'}: ${L(cc.isv)}`]), `*Total: ${L(cc.total)}*`);
   lines.push(`Válida hasta ${fdate(addDays(c.fecha, c.validez || 15))}.`);
   let tel = String((c.cliente && c.cliente.tel) || "").replace(/\D/g, "");
   if (tel.length === 8) tel = "504" + tel;
@@ -2464,9 +2464,9 @@ function armarPdf(c, interno, escala = 1){
   };
   header();
   d.setFont("helvetica", "normal"); d.setFontSize(9.5);
-  const filas = Math.max((c.items || []).length, 8);
+  const detalle = filasDocumento(c, cc), filas = Math.max(detalle.length, 8);
   for (let r = 0; r < filas; r++) {
-    const it = (c.items || [])[r], l = it ? cc.lines[r] : null;
+    const {it, l} = detalle[r] || {};
     const nl = it ? d.splitTextToSize(abreviarTexto(it.nombre), wN - 3) : [""];
     const h = Math.max(5.8, nl.length * 4.2 + 1.6);
 
@@ -4079,7 +4079,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-08a";
+const APP_VER = "2026-12-08b";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
