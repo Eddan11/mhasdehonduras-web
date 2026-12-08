@@ -1,3 +1,4 @@
+import {crearLeadsAgenda} from './agenda-leads-ui.js?v=2026-12-08a';
 export const sumarDia=(f,n)=>new Date(Date.parse(f)+n*864e5).toISOString().slice(0,10);
 export function lunesAgenda(f){const d=new Date(f+'T12:00:00Z');return sumarDia(f,-((d.getUTCDay()+6)%7));}
 export function horaAgenda(h){
@@ -12,6 +13,7 @@ export function coincidencias(evento,pendientes){
 }
 export function crearAgenda(ctx){
  const {S,PZ,esc,fdate,today,draw,toast,call,cargar,oportunidades}=ctx;
+ const leads=crearLeadsAgenda(ctx);
  const fecha=()=>PZ.fecha||(PZ.fecha=today()<'2026-11-23'?'2026-11-23':today());
  const lista=()=>[...(PZ.data?.pendientes||[]).map(t=>({...t,hecha:false})),...(PZ.data?.hechas||PZ.data?.hechasHoy||[]).map(t=>({...t,hecha:true}))];
  const fechaTxt=f=>new Date(f+'T12:00:00Z').toLocaleDateString('es-HN',{weekday:'long',day:'numeric',month:'long',timeZone:'America/Guatemala'});
@@ -41,16 +43,8 @@ export function crearAgenda(ctx){
  function vista(){
   if(!S.admin)return '<p class="empty">La agenda es privada del administrador.</p>';
   if(!PZ.data&&!PZ.cargando)cargar();
-  const f=fecha(),lunes=lunesAgenda(f),semana=PZ.vistaAgenda==='semana';
-  const dias=Array.from({length:6},(_,n)=>sumarDia(lunes,n));
-  const atrasadas=(PZ.data?.pendientes||[]).filter(t=>t.fecha<today());
-  return `<div class="ag-toolbar"><div><h1>Mi agenda</h1><p class="sub">Solo para ti · Eduardo Maradiaga</p></div><div class="actions"><button class="btn" data-a="agHoy">Hoy</button><button class="btn" data-a="agNav" data-v="-1" aria-label="Anterior">←</button><input aria-label="Fecha de agenda" type="date" id="ag_fecha" value="${f}"><button class="btn" data-a="agNav" data-v="1" aria-label="Siguiente">→</button><button class="btn ${semana?'':'pri'}" data-a="agVista" data-v="dia">Día</button><button class="btn ${semana?'pri':''}" data-a="agVista" data-v="semana">Semana</button><button class="btn pri" data-a="agNuevo" data-v="${f}|">+ Cita, visita o tarea</button><button class="btn" data-a="pzRecargar" ${PZ.cargando?'disabled':''}>Actualizar</button></div></div>
-   <p class="note">Mañanas: leads y búsqueda de clientes. Entregas: 1 a 3 p. m. Últimos contactos: 4 a 5 p. m. Al agregar horas a tus citas, las sugerencias se acomodan en los espacios libres o pasan a otro día. Una entrega grande o importante puede ir por la mañana.</p>
-   <div class="actions"><button class="btn" data-a="agPreparar" ${PZ.preparando?'disabled':''}>${PZ.preparando?'Preparando…':'Cargar plan comercial de esta semana'}</button><button class="btn" data-a="agReacomodar" ${PZ.preparando?'disabled':''}>Reacomodar sugerencias</button><small class="muted">${esc(fdate(lunes))}–${esc(fdate(sumarDia(lunes,5)))} · conserva tus citas fijas</small></div>
-   ${!PZ.data?'<p class="empty">Cargando agenda…</p>':PZ.data.error?`<p class="empty">${esc(PZ.data.error)}</p>`:
-   `<div class="${semana?'ag-week':'ag-single'}">${semana?dias.map(d=>dia(d,true)).join(''):dia(f)}</div>
-   ${atrasadas.length?`<section class="panel"><h2>Pendientes anteriores (${atrasadas.length})</h2>${atrasadas.map(tarjeta).join('')}</section>`:''}
-   <section class="panel ag-opciones"><h2>Oportunidades, recompras y cobros para agendar</h2>${oportunidades()}</section>`}`;
+  return `<h1>Agenda</h1><section class="panel"><h2>Oportunidades, recompras y cobros para agendar</h2>${!PZ.data?'<p class="empty">Cargando oportunidades…</p>':PZ.data.error?'<p class="empty">'+esc(PZ.data.error)+'</p>':oportunidades()}</section>${leads.vista()}`;
+
  }
  const acciones={
   agHoy(){PZ.fecha=today();draw();},
@@ -73,5 +67,5 @@ export function crearAgenda(ctx){
   document.addEventListener('dragover',e=>{if(e.target.closest?.('[data-agenda-fecha]'))e.preventDefault();});
   document.addEventListener('drop',e=>{const target=e.target.closest?.('[data-agenda-fecha]');if(!target)return;e.preventDefault();mover(e.dataTransfer.getData('text/plain'),target.dataset.agendaFecha,target.dataset.agendaHora);});
  }
- return {vista,acciones,mover};
+ return {vista,acciones:{...acciones,...leads.acciones},mover,reiniciar:leads.reiniciar};
 }
