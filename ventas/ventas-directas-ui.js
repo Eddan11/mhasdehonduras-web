@@ -6,12 +6,19 @@ export function calcularDocumento(c,calc){
  if(!['exenta','exonerada'].includes(c.tratamientoFiscal))return x;
  return {...x,noIsv:true,tratamientoFiscal:c.tratamientoFiscal,lines:x.lines.map(l=>({...l,conIsv:l.imp})),isv:0,total:r(x.base+x.flete)};
 }
+// El flete se guarda con ISV; cc.flete ya contiene su importe sin ISV.
+// Esta fila es solo de presentación: no agrega un producto ni vuelve a sumar el flete.
+export function filasDocumento(c,cc){
+ const filas=(c.items||[]).map((it,n)=>({it,l:cc.lines[n]}));
+ if(c.sinComprobante&&cc.flete>0)filas.push({it:{nombre:'SERVICIO DE ENTREGA',cant:1,unidad:'servicio'},l:{u:cc.flete,un:cc.flete,imp:cc.flete}});
+ return filas;
+}
 export function pdfInterno(c,jsPDF,calc){
  const d=new jsPDF(),L=n=>'L '+Number(n||0).toFixed(2),x=calcularDocumento(c,calc);let y=20;
  const texto=(s,size=10)=>{d.setFontSize(size);const lines=d.splitTextToSize(String(s),175);if(y+lines.length*5>275){d.addPage();y=20;}d.text(lines,18,y);y+=lines.length*5+3;};
  texto('COTIZACIÓN',16);texto('MHAS de Honduras');texto(c.numero||'');texto(c.cliente?.nombre||'Consumidor final');
  (c.items||[]).forEach((i,n)=>{const f=Math.max(1,Number(i.vu?.f)||1);texto(abreviarTexto(i.nombre));texto(`${Number(i.cant)/f} ${unidadTexto(i.vu?.n||i.unidad,Number(i.cant)/f)} x ${L(x.lines[n].un*f)} · Importe ${L(x.lines[n].imp)}`);});
- if(x.flete)texto('Flete: '+L(x.flete));texto('TOTAL: '+L(x.total),14);return d;
+ if(x.flete)texto((c.sinComprobante?'1 SERVICIO DE ENTREGA · ':'Flete: ')+L(x.flete));texto('TOTAL: '+L(x.total),14);return d;
 }
 export function crearVentasDirectas({S,esc,L,today,draw,toast,fallo,call,esFact}){
  const M={guardando:false},puedeCerrar=()=>typeof esFact==='function'?esFact():S.admin===true||S.me?.rol==='facturador';
