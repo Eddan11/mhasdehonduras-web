@@ -315,7 +315,7 @@ import { getFirestore, doc, collection, onSnapshot, setDoc, updateDoc, addDoc, d
   limit, startAfter, runTransaction, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { infoProducto, nombreConTamano } from "./producto-info.js?v=2026-11-06f";
 import { unidadTexto,abreviarTexto,textoNormal,expandirTexto } from "./unidades-texto.js?v=2026-11-06f";
-import { crearAgenda, horaAgenda, coincidencias } from "./agenda-ui.js?v=2026-12-04a";
+import { crearAgenda, horaAgenda, coincidencias } from "./agenda-ui.js?v=2026-12-08a";
 import { organizarPizarra } from "./pizarra-plan.js?v=2026-11-20b";
 import { crearGastos } from "./gastos-ui.js?v=2026-11-30b";
 import { crearCierre } from "./cierre-ui.js?v=2026-11-30b";
@@ -930,6 +930,7 @@ function nombreChat(c){
   return cl.nombre + (wa && wa.toLowerCase() !== String(cl.nombre).toLowerCase() ? " (" + wa + ")" : "");
 }
 const ESTADO_CHAT = c => {
+  if(c.leadManual)return ["Lead · atención manual", ""];
   if(c.proveedor)return ["Proveedor", ""];
   const vivo = (c.pausadoHasta || 0) > Date.now();
   if (c.estado === "pide_persona" && vivo) return ["Pide una persona", "b-bad"];
@@ -1092,15 +1093,11 @@ function pzCard(t, hecha){
 function vPizarra(){ return agendaUI.vista(); }
 function vOportunidades(){
   if(!S.admin)return "";const d=PZ.data;if(!d||d.error)return "";
-  const plan=organizarPizarra({data:d,clientes:S.cli,statsCliente,hoy:today()});
-  const recompras = plan.recompras.slice(0,8).map(({c,st}) => '<div class="pz-card"><div class="pz-body"><b>' + esc(c.nombre) + '</b><div class="pz-m">' + esc(st.falta <= 0 ? 'Toca reponer' : 'Próxima recompra') + ' · ' + esc(fdate(st.prox)) + '</div><div class="pz-m">' + esc(st.ultItems) + '</div><div class="actions"><button class="btn sm" data-a="cliEdit" data-v="' + esc(c.id) + '">Ver cliente</button><button class="btn sm" data-a="pzRecompra" data-v="' + esc(c.id) + '">Agendar</button></div></div></div>').join('');
-  const hechas = d.hechasHoy || [];
   const det = d.detectado || {};
   const grupo = (k, titulo, lista, pista, atendida=false) => `<section class="pz-col"><h3>${titulo}<small>${lista.length}</small></h3>${lista.length ? lista.map((x, i) => `<div class="pz-it"><button type="button" class="pz-chk" data-a="${atendida?'pzReabrirDetectado':'pzAtenderDetectado'}" data-v="${k}:${i}" aria-label="${atendida?'Devolver a pendientes':'Marcar como atendido'}" title="${atendida?'Devolver a pendientes':'Marcar como atendido'}" ${PZ.marcando||PZ.cargando?'disabled':''}>${atendida?'✓':''}</button><div style="flex:1;min-width:0">
       ${x.tel ? `<button type="button" class="as-link" data-a="asVerChat" data-v="${esc(x.tel)}">${esc(x.nombre)}</button>` : x.cot ? `<button type="button" class="as-link" data-a="asVerCot" data-v="${esc(x.cot)}">${esc(x.nombre)}</button>` : esc(x.nombre)}
       <br><span>${esc(x.detalle || "")}</span>${x.cuando ? `<br><small>${esc(x.cuando)}</small>` : ""}</div>
       ${atendida?'':`<button type="button" class="btn sm" data-a="pzPasar" data-v="${k}:${i}">Agendar</button>`}</div>`).join("") : `<div class="pz-vacio">${pista}</div>`}</section>`;
-  const atendidos=d.atendidos||{},nAtendidos=Object.values(atendidos).reduce((n,a)=>n+a.length,0);
   return `<h2 id="pz-clientes" style="margin:22px 0 2px">Clientes y oportunidades</h2>
   <p class="sub" style="margin:0">Abre el chat o la cotización, agenda el siguiente paso o marca lo atendido. Un mensaje o cambio nuevo vuelve a aparecer.</p>
   <div class="pz-det">
@@ -1109,9 +1106,7 @@ function vOportunidades(){
     ${grupo("cobros", "💰 Facturar y cobrar", det.cobros || [], "Nada por cobrar hoy")}
     ${grupo("abiertas", "📄 Cotizaciones abiertas", det.abiertas || [], "Ninguna abierta")}
   </div>
-  <section class="panel" style="margin-top:14px"><h2>Clientes por reponer <small>(${plan.recompras.length})</small></h2><p class="sub">Usa la última compra y respeta las fechas cambiadas o recordatorios quitados en Clientes.</p>${recompras || '<p class="pz-vacio">Sin recompras próximas pendientes de agendar.</p>'}<button class="btn sm" data-a="pzClientes">Ver todos en Toca pedir</button></section>
-  <section class="panel"><h2>Para conseguir clientes sin anuncios</h2><p class="sub">Retoma primero las oportunidades de arriba. Después puedes preparar un estado con productos disponibles, revisar prospectos o pedir un referido a un cliente satisfecho.</p><div class="actions"><button class="btn sm" data-a="pzIdea" data-v="Publicar un estado de WhatsApp con productos disponibles y ofrecer cotización">Recordar publicar un estado</button><button class="btn sm" data-a="pzIdea" data-v="Pedir un referido a un cliente satisfecho">Recordar pedir un referido</button><button class="btn sm" data-a="pzProspectos">Ver prospectos</button></div></section>
-  ${nAtendidos?`<section class="panel"><h2>Atendidos (${nAtendidos})</h2><div class="pz-det">${[["espera","Esperando respuesta"],["produccion","Consultas a producción"],["cobros","Facturar y cobrar"],["abiertas","Cotizaciones abiertas"]].filter(([k])=>atendidos[k]?.length).map(([k,t])=>grupo(k,t,atendidos[k],"",true)).join("")}</div></section>`:''}`;
+  `;
 }
 function mTarea(){
   const todos=[...(PZ.data?.pendientes||[]),...(PZ.data?.hechas||PZ.data?.hechasHoy||[])];
@@ -1152,7 +1147,7 @@ function vChats(){
   <div class="panel" style="padding:6px 10px"><div class="scroll">
   ${chats.length ? `<table><thead><tr><th>Cliente</th><th>Último mensaje</th><th>Estado</th><th>Hora</th></tr></thead><tbody>
     ${chats.map(c => { const [et, ec] = ESTADO_CHAT(c); return `<tr class="click" data-a="chatOpen" data-v="${esc(c.id)}" tabindex="0">
-      <td><b>${esc(nombreChat(c))}</b>${c.proveedor ? ` <span class="badge">Proveedor</span>` : ""}${c.noLeidos ? ` <span class="cnt">${c.noLeidos}</span>` : ""}<br><small class="muted">${esc(telefonoHonduras(c.tel || c.id))}</small></td>
+      <td><b>${esc(nombreChat(c))}</b>${c.leadManual ? ` <span class="badge">Lead · atención manual</span>` : ""}${c.proveedor ? ` <span class="badge">Proveedor</span>` : ""}${c.noLeidos ? ` <span class="cnt">${c.noLeidos}</span>` : ""}<br><small class="muted">${esc(telefonoHonduras(c.tel || c.id))}</small></td>
       <td><small>${esc(c.ultimoTexto || "")}</small>${c.ultimaCotizacion ? `<br><span class="stub">${esc(c.ultimaCotizacion)}</span>` : ""}</td>
       <td><span class="badge ${ec}">${et}</span>${c.estado === "pide_persona" && c.motivo ? `<br><small class="muted">${esc(c.motivo)}</small>` : ""}${c.consultaProduccion ? `<br><span class="badge b-warn">Consultar ${c.consultaArea === "Bodega" ? "Bodega" : "Producción"}</span><br><small class="muted">${esc(c.consultaProduccion)}</small>` : ""}${c.agendaSeguimiento?.estado === "agendado" ? `<br><small class="muted">Seguimiento · ${esc(fdate(c.agendaSeguimiento.fecha))}</small>` : ""}</td>
       <td><small>${horaTxt(c.actualizado)}</small></td></tr>`; }).join("")}
@@ -2559,7 +2554,7 @@ function startData(){
   const r = rol(), key = S.me.uid + ":" + r;
   if (subKey === key) return;
   stopData(); subKey = key;
-  S.prod = []; S.cli = []; S.cot = []; S.cxp = []; S.usuarios = []; S.convs = []; gastosUI.reiniciar(); cierreUI.reiniciar(); prospectosUI.reiniciar();catalogoWebUI.reiniciar(); S.gastosGenerales = []; S.gastoForm = null; S.compras = []; S.proveedores = []; S.compraForm = false; S.compraCart = []; S.compraIntento = null;
+  S.prod = []; S.cli = []; S.cot = []; S.cxp = []; S.usuarios = []; S.convs = []; agendaUI.reiniciar(); gastosUI.reiniciar(); cierreUI.reiniciar(); prospectosUI.reiniciar();catalogoWebUI.reiniciar(); S.gastosGenerales = []; S.gastoForm = null; S.compras = []; S.proveedores = []; S.compraForm = false; S.compraCart = []; S.compraIntento = null;
   if (!r) return;
   const fact = r === "admin" || r === "facturador";
   dataSubs.push(onSnapshot(doc(db, "config", "app"), s => { S.cfg = {emp: (s.exists() && s.data().emp) || {}, guiaEnvioMedida: s.exists() ? s.data().guiaEnvioMedida : null}; render(); }, onErr));
@@ -3425,7 +3420,7 @@ const A = {
     finally { S.busy = false; draw(); }
   },
   async chatPausar(){ await upd(doc(db, "conversaciones", S.m.id), {estado: "persona", pausaManual: true, pausadoHasta: Date.now() + 12 * 3600e3}, "El agente se pausa 12 horas en este chat"); },
-  async chatAgente(){ await upd(doc(db, "conversaciones", S.m.id), {estado: "agente", pausaManual: false, pausadoHasta: 0, devueltoEn: Date.now()}, "El agente vuelve a responder este chat"); },
+  async chatAgente(){ if(S.convs.find(c=>c.id===S.m.id)?.leadManual)return toast("Quita primero este lead de la lista de Agenda para permitir respuestas del agente."); await upd(doc(db, "conversaciones", S.m.id), {estado: "agente", pausaManual: false, pausadoHasta: 0, devueltoEn: Date.now()}, "El agente vuelve a responder este chat"); },
   agModo(v){ S.f.ag_modo = v; draw(); },
   agModelo(v){ S.f.ag_modelo = v; draw(); },
   verPass(){ const i = document.getElementById("ap"), b = document.getElementById("apver"); if (!i) return; const ver = i.type === "password"; i.type = ver ? "text" : "password"; b.innerHTML = ver ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7c2 0 3.7.6 5.1 1.5M22 12s-3.5 7-10 7c-2 0-3.7-.6-5.1-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>` : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`; b.setAttribute("aria-pressed", String(ver)); b.setAttribute("aria-label", ver ? "Ocultar contraseña" : "Mostrar contraseña"); i.focus(); },
@@ -4084,7 +4079,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-07e";
+const APP_VER = "2026-12-08a";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
