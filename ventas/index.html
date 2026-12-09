@@ -329,6 +329,7 @@ import { telefonoHonduras, telefonosFicha } from "./telefonos.js?v=2026-12-02f";
 import { crearCompartirCliente } from "./compartir-cliente.js?v=2026-12-02f";
 import { leerFirmaProforma, firmaProformaValida } from "./proforma-ui.js?v=2026-11-30b";
 import { crearVentasDirectas, calcularDocumento, filasDocumento, pdfInterno } from "./ventas-directas-ui.js?v=2026-12-08b";
+import { validarPresentacion } from "./presentacion-validar.js?v=2026-12-09a";
 import { crearPlantillasProspectos } from "./prospectos-plantillas.js?v=2026-10-28i";
 import { crearContactoProspecto } from "./prospectos-correo.js?v=2026-12-02f";
 import { crearProspectos } from "./prospectos-ui.js?v=2026-12-02f";
@@ -3790,6 +3791,8 @@ const A = {
       presentacion: expandirTexto(clean(g("pres", p ? presDe(p) : ""))).toUpperCase(), unidades, precio, activo: !!g("activo", p ? p.activo !== false : true),
       soloPresentacion: !g("suelto", p ? !soloPres(p) : true), enAgente: !negociado&&!!g("agente", p ? p.enAgente !== false : true), notaAgente: p ? String(p.notaAgente || "") : "",
       mostrarDescripcionWeb:publicar,mostrarFotoWeb:publicar,enMeta: publicar, descripcionWeb: textoNormal(expandirTexto(clean(g("desc", infoProducto(p||{}).descripcion)))), tamanoWeb:clean(g("tamano",infoProducto(p||{}).tamano)), caracteristicasWeb:[0,1,2].map(n=>textoNormal(expandirTexto(clean(g("car"+n,infoProducto(p||{}).caracteristicas[n]||""))))).filter(Boolean), foto: clean(g("foto", p ? p.foto : ""))};
+    const problemaPresentacion=validarPresentacion(data);
+    if(problemaPresentacion)return toast(problemaPresentacion);
     data.fotoMini=S.f.pe_fotoMini??(p&&data.foto===p.foto?p.fotoMini||"":"");if(S.f.pe_fotoArchivo)data.fotoArchivo=S.f.pe_fotoArchivo;
     if (data.foto && !/^https:\/\//.test(data.foto)) return toast("La foto debe ser un enlace que empiece con https://");
     const id = p ? p.id : "p-" + nombre.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
@@ -4079,7 +4082,7 @@ draw();
    Cada vez que se sube un cambio, se sube el número aquí y en ventas/version.json (los dos iguales).
    Cada 5 minutos y al volver a abrir la app se revisa version.json: si hay una versión nueva, se recarga sola
    cuando no hay nada a medio llenar; si hay algo a medio llenar, sale una barra con el botón "Actualizar". */
-const APP_VER = "2026-12-08b";
+const APP_VER = "2026-12-09a";
 function algoSinGuardar(){
   if (S.prospectoForm || S.prospectoBuscando) return true;
   if (S.cart && S.cart.length) return true;
