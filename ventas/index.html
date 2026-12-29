@@ -832,16 +832,28 @@ function vCotizaciones(){
     <div class="chips" style="margin:0">${presets.map(([k, t, d, h]) => `<button data-a="flPreset" data-v="${k}" aria-pressed="${desde === d && hasta === h}">${t}</button>`).join("")}</div>
   </div>
   <div class="panel" style="padding:6px 10px"><div class="scroll">
-  ${list.length ? `<table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th>${esVend ? "" : "<th>Vendedor</th>"}<th class="num">Total</th><th>Estado</th></tr></thead><tbody>
+  ${list.length ? `<table><thead><tr><th>Número</th><th>Cliente</th><th>Fecha</th>${esVend ? "" : "<th>Vendedor</th>"}<th>Método de pago</th><th class="num">Total</th><th>Estado</th></tr></thead><tbody>
   ${list.map(c => { const [et, ec] = ESTADO[c.estado] || [c.estado, ""]; const ep = ["facturada","vendida"].includes(c.estado) ? estadoPago(c, true) : null;
     return `<tr class="click" data-a="open" data-v="${esc(c.id)}" tabindex="0">
       <td><span class="stub">${esc(c.numero)}</span></td><td>${empresa(c.cliente && c.cliente.nombre)}${c.cliente && c.cliente.tel ? `<br><small class="muted">${esc(c.cliente.tel)}</small>` : ""}${c.estado === "perdida" && c.motivoPerdida ? `<br><small class="muted">Motivo: ${esc(c.motivoPerdida)}</small>` : ""}</td><td>${fdate(c.fecha)}</td>
-      ${esVend ? "" : `<td>${esc(c.vendedorNombre || "")}</td>`}<td class="num">${L(c.total)}</td>
+      ${esVend ? "" : `<td>${esc(c.vendedorNombre || "")}</td>`}<td>${esc(metodoPagoVenta(c))}</td><td class="num">${L(c.total)}</td>
       <td><span class="badge ${ec}">${et}</span>${c.estado==="vendida" ? ` <span class="badge b-sf">Finalizada</span>` : ep ? ` <span class="badge ${ep[1]}">${ep[0]}</span>` : ""}${c.estado!=="vendida" && !esVend && descTxt(c) ? ` <span class="badge b-warn">${descTxt(c)}</span>` : ""}${c.estado === "cotizada" && c.enviada ? ' <span class="badge">Enviada</span>' : ""}</td></tr>`; }).join("")}
   </tbody>
-  <tfoot><tr class="tfoot"><td colspan="${esVend ? 3 : 4}"><b>${list.length} ${list.length === 1 ? "cotización" : "cotizaciones"}</b><br><small class="muted">${totalSF ? `Con factura ${L(tot.total)} · SF ${L(totalSF)}` : "Totales del grupo con ISV"}</small>${list.some(c=>!c.sinComprobante)?`<br><small class="muted">Subtotal ${L(tot.sub)} · ISV ${L(tot.isv)}${!esVend && tot.desc > 0 ? " · descuentos " + L(tot.desc) : ""}${tot.pag > 0 || tot.sal > 0 ? " · cobrado " + L(tot.pag) + " · por cobrar " + L(tot.sal) : ""}</small>`:""}</td><td class="num"><b>${L(tot.total+totalSF)}</b></td><td></td></tr></tfoot>
+  <tfoot><tr class="tfoot"><td colspan="${esVend ? 4 : 5}"><b>${list.length} ${list.length === 1 ? "cotización" : "cotizaciones"}</b><br><small class="muted">${totalSF ? `Con factura ${L(tot.total)} · SF ${L(totalSF)}` : "Totales del grupo con ISV"}</small>${list.some(c=>!c.sinComprobante)?`<br><small class="muted">Subtotal ${L(tot.sub)} · ISV ${L(tot.isv)}${!esVend && tot.desc > 0 ? " · descuentos " + L(tot.desc) : ""}${tot.pag > 0 || tot.sal > 0 ? " · cobrado " + L(tot.pag) + " · por cobrar " + L(tot.sal) : ""}</small>`:""}</td><td class="num"><b>${L(tot.total+totalSF)}</b></td><td></td></tr></tfoot>
   </table>` : `<p class="empty">No hay cotizaciones con estos filtros.</p>`}
   </div></div>`;
+}
+
+// La factura conserva su forma de pago; las antiguas pueden tomarla de su cotización.
+function metodoPagoVenta(registro, cotizacion = null){
+  if (registro.estado === "blanco") return "—";
+  const propio = String(registro.formaPago || "").trim();
+  const dato = propio ? registro : cotizacion || registro;
+  const valor = String(dato.formaPago || "").trim();
+  if (!valor) return "—";
+  const clave = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const metodo = FORMAS.find(f => clave(f) === clave(valor)) || valor;
+  return clave(metodo) === "credito" && plazoValido(dato.plazo) ? "Crédito a " + dato.plazo + " días" : metodo;
 }
 
 function descTxt(c){ const cc = calc(c.items); return cc.desc > 0 ? "Con descuento · " + L(cc.desc) + " (" + pctTxt(cc.sub ? Math.round(cc.desc / cc.sub * 1000) / 10 : 0) + ")" : ""; }
@@ -2343,18 +2355,19 @@ function vFacturas(){
     ${S.f.fl_desde&&S.f.fl_hasta&&S.f.fl_desde>S.f.fl_hasta?'<p class="note">La fecha Desde debe ser anterior o igual a Hasta.</p>':""}
     <div class="actions" style="margin-top:4px"><button class="btn" data-a="facExcel" ${S.busy || !list.length ? "disabled" : ""}>Descargar Excel</button></div>
     <div class="scroll">
-    ${list.length ? `<table><thead><tr><th>Factura</th><th>Fecha</th><th>Empresa</th><th>Cotización</th><th>Vendedor</th><th class="num">Total sin ISV</th><th class="num">Total con ISV</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${list.length ? `<table><thead><tr><th>Factura</th><th>Fecha</th><th>Empresa</th><th>Cotización</th><th>Vendedor</th><th>Método de pago</th><th class="num">Total sin ISV</th><th class="num">Total con ISV</th><th>Estado</th><th></th></tr></thead><tbody>
       ${list.map(f => { const [et, ec] = ESTADO_FAC[f.estado] || [f.estado, ""]; return `<tr>
         <td><b>${esc(f.numero)}</b></td>
         <td>${f.fecha ? fdate(f.fecha) : ""}</td>
         <td>${empresa((f.cliente && f.cliente.nombre) || "")}${f.cliente && f.cliente.rtn ? `<br><small class="muted">RTN ${esc(f.cliente.rtn)}</small>` : ""}</td>
         <td>${f.cotId ? `<a href="#" data-a="facCot" data-v="${esc(f.cotId)}">${esc(f.cotNumero || "")}</a>` : ""}</td>
         <td>${f.estado === "blanco" ? "" : esc(vendFac(f))}${f.emitidaEn ? `<br><small class="muted">${unif(f.por) !== duenoFac(f) && f.por ? "Facturó " + esc(nomUid(unif(f.por)) || f.porNombre || "") + " · " : ""}${horaTxt(f.emitidaEn)}</small>` : ""}</td>
+        <td>${esc(metodoPagoVenta(f, f.cotId ? S.cot.find(c => c.id === f.cotId) : null))}</td>
         <td class="num">${importesFactura(f).sinIsv==null?"—":L(importesFactura(f).sinIsv)}</td>
         <td class="num">${f.estado === "blanco" ? "" : L(importesFactura(f).conIsv)}</td>
         <td><span class="badge ${ec}">${et}</span>${f.historica ? ` <span class="badge">Histórica</span>` : ""}${f.anulada ? `<br><small class="muted">${esc(f.anulada.motivo || "")}${f.anulada.porNombre ? " · " + esc(f.anulada.porNombre) : ""}</small>` : ""}</td>
         <td><div class="actions" style="margin:0">${f.historica ? "" : `<button class="btn sm" data-a="facPdf" data-v="${f.n}" ${S.busy ? "disabled" : ""}>${f.estado === "emitida" ? "Original y copia" : "PDF"}</button>`}${f.estado === "emitida" && !f.historica ? `<button class="btn sm" data-a="facPdfOriginal" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Descargar original</button>` : ""}${(f.estado === "emitida" && fact) || (f.estado === "blanco" && S.admin) ? `<button class="btn sm danger" data-a="facAnular" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Anular</button>` : ""}</div></td></tr>`; }).join("")}
-    </tbody><tfoot>${[['emitida','Total emitidas'],['anulada','Total anuladas']].filter(([estado])=>list.some(f=>f.estado===estado)).map(([estado,label])=>`<tr class="tfoot"><th scope="row" colspan="5">${label} · ${list.filter(f=>f.estado===estado).length} facturas</th><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).sinIsv))}</b></td><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).conIsv))}</b></td><td colspan="2"></td></tr>`).join('')}</tfoot></table>` : `<p class="empty">${all.length ? "No hay facturas con ese filtro." : "Todavía no hay talonario cargado."}</p>`}
+    </tbody><tfoot>${[['emitida','Total emitidas'],['anulada','Total anuladas']].filter(([estado])=>list.some(f=>f.estado===estado)).map(([estado,label])=>`<tr class="tfoot"><th scope="row" colspan="6">${label} · ${list.filter(f=>f.estado===estado).length} facturas</th><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).sinIsv))}</b></td><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).conIsv))}</b></td><td colspan="2"></td></tr>`).join('')}</tfoot></table>` : `<p class="empty">${all.length ? "No hay facturas con ese filtro." : "Todavía no hay talonario cargado."}</p>`}
     </div>
     ${list.some(f=>f.estado!=="blanco"&&importesFactura(f).sinIsv==null)?'<p class="note">Hay facturas sin desglose de ISV guardado; su total sin ISV aparece como — y no se suma en esa columna.</p>':""}
     ${ult ? `<p class="note">Última emitida: ${esc(ult.numero)} · ${fdate(ult.fecha)} · ${empresa((ult.cliente && ult.cliente.nombre) || "")}${ult.porNombre ? " · " + esc(ult.porNombre) : ""}</p>` : ""}
