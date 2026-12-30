@@ -318,7 +318,7 @@ import { unidadTexto,abreviarTexto,textoNormal,expandirTexto } from "./unidades-
 import { crearAgenda, horaAgenda, coincidencias } from "./agenda-ui.js?v=2026-12-08a";
 import { organizarPizarra } from "./pizarra-plan.js?v=2026-11-20b";
 import { crearGastos } from "./gastos-ui.js?v=2026-11-30b";
-import { crearCierre } from "./cierre-ui.js?v=2026-11-30b";
+import { crearCierre } from "./cierre-ui.js?v=2026-12-29-costos";
 import { crearImagenesCatalogo,miniaturaProducto } from "./imagenes-ui.js?v=2026-11-06f";
 import { crearCatalogoWeb } from "./catalogo-web-ui.js?v=2026-11-06f";
 import { crearCompras } from "./compras-ui.js?v=2026-12-23-pago1";
@@ -1713,7 +1713,7 @@ function vAjustes(){
 function drawModal(){
   const md = $("#modal");
   if (!S.m || S.screen !== "app") { md.classList.remove("open"); return; }
-  const html = S.m.type === "recompraFecha" ? mRecompraFecha() : S.m.type === "muestra" ? mMuestra() : S.m.type === "familiaWeb" ? catalogoWebUI.modal() : S.m.type === "prospecto" ? prospectosUI.modal() : S.m.type === "compra" ? comprasUI.modal() : S.m.type === "cot" ? mCot() : S.m.type === "prod" ? mProd() : S.m.type === "user" ? mUser() : S.m.type === "cli" ? mCli() : S.m.type === "chat" ? mChat() : S.m.type === "tarea" ? mTarea() : S.m.type === "inv" ? mInv() : S.m.type === "rep" ? mRep() : mCxp();
+  const html = S.m.type === "costosFactura" ? cierreUI.modalCostos() : S.m.type === "recompraFecha" ? mRecompraFecha() : S.m.type === "muestra" ? mMuestra() : S.m.type === "familiaWeb" ? catalogoWebUI.modal() : S.m.type === "prospecto" ? prospectosUI.modal() : S.m.type === "compra" ? comprasUI.modal() : S.m.type === "cot" ? mCot() : S.m.type === "prod" ? mProd() : S.m.type === "user" ? mUser() : S.m.type === "cli" ? mCli() : S.m.type === "chat" ? mChat() : S.m.type === "tarea" ? mTarea() : S.m.type === "inv" ? mInv() : S.m.type === "rep" ? mRep() : mCxp();
   if (!html) { md.classList.remove("open"); return; }
   $("#sheet").innerHTML = `<button class="btn sm x" data-a="close" aria-label="Cerrar">✕</button>` + html;
   md.classList.add("open");
@@ -2366,7 +2366,7 @@ function vFacturas(){
         <td class="num">${importesFactura(f).sinIsv==null?"—":L(importesFactura(f).sinIsv)}</td>
         <td class="num">${f.estado === "blanco" ? "" : L(importesFactura(f).conIsv)}</td>
         <td><span class="badge ${ec}">${et}</span>${f.historica ? ` <span class="badge">Histórica</span>` : ""}${f.anulada ? `<br><small class="muted">${esc(f.anulada.motivo || "")}${f.anulada.porNombre ? " · " + esc(f.anulada.porNombre) : ""}</small>` : ""}</td>
-        <td><div class="actions" style="margin:0">${f.historica ? "" : `<button class="btn sm" data-a="facPdf" data-v="${f.n}" ${S.busy ? "disabled" : ""}>${f.estado === "emitida" ? "Original y copia" : "PDF"}</button>`}${f.estado === "emitida" && !f.historica ? `<button class="btn sm" data-a="facPdfOriginal" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Descargar original</button>` : ""}${(f.estado === "emitida" && fact) || (f.estado === "blanco" && S.admin) ? `<button class="btn sm danger" data-a="facAnular" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Anular</button>` : ""}</div></td></tr>`; }).join("")}
+        <td><div class="actions" style="margin:0">${fact && f.estado === "emitida" && f.cotId && !S.util?.[f.cotId]?.pagado ? `<button class="btn sm" data-a="cfAbrir" data-v="${esc(f.cotId)}">Editar costos</button>` : ""}${f.historica ? "" : `<button class="btn sm" data-a="facPdf" data-v="${f.n}" ${S.busy ? "disabled" : ""}>${f.estado === "emitida" ? "Original y copia" : "PDF"}</button>`}${f.estado === "emitida" && !f.historica ? `<button class="btn sm" data-a="facPdfOriginal" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Descargar original</button>` : ""}${(f.estado === "emitida" && fact) || (f.estado === "blanco" && S.admin) ? `<button class="btn sm danger" data-a="facAnular" data-v="${f.n}" ${S.busy ? "disabled" : ""}>Anular</button>` : ""}</div></td></tr>`; }).join("")}
     </tbody><tfoot>${[['emitida','Total emitidas'],['anulada','Total anuladas']].filter(([estado])=>list.some(f=>f.estado===estado)).map(([estado,label])=>`<tr class="tfoot"><th scope="row" colspan="6">${label} · ${list.filter(f=>f.estado===estado).length} facturas</th><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).sinIsv))}</b></td><td class="num"><b>${L(sumarImportes(list.filter(f=>f.estado===estado),f=>importesFactura(f).conIsv))}</b></td><td colspan="2"></td></tr>`).join('')}</tfoot></table>` : `<p class="empty">${all.length ? "No hay facturas con ese filtro." : "Todavía no hay talonario cargado."}</p>`}
     </div>
     ${list.some(f=>f.estado!=="blanco"&&importesFactura(f).sinIsv==null)?'<p class="note">Hay facturas sin desglose de ISV guardado; su total sin ISV aparece como — y no se suma en esa columna.</p>':""}
